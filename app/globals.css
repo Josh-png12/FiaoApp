@@ -63,3 +63,16 @@ body {
 .input-big:focus {
   border-color: var(--color-brand);
 }
+
+/* Acción destructiva (anular): borde rojo, no relleno, para que no se toque por error */
+@utility btn-danger {
+  background-color: white;
+  border: 2px solid var(--color-debt);
+  color: var(--color-debt);
+}
+
+/* Foco visible para teclado (accesibilidad) */
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}

@@ -66,3 +66,10 @@ export function formatBogotaTime(instant: Date): string {
     hour12: true,
   }).format(instant);
 }
+
+/** Fecha corta para el historial: "12 nov". */
+export function formatBogotaShortDate(instant: Date): string {
+  return new Intl.DateTimeFormat("es-CO", { timeZone: TIMEZONE, day: "numeric", month: "short" })
+    .format(instant)
+    .replace(".", "");
+}

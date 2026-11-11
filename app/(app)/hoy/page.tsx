@@ -1,5 +1,6 @@
 // Pantalla "Hoy" — lo primero que ve el tendero al abrir la app.
 // Responde en < 5 segundos: ¿cuánto vendí hoy? ¿cuánto me deben en total?
+import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { storeDb } from "@/lib/db";
 import { formatCOP, money, ZERO } from "@/lib/money";
@@ -83,9 +84,9 @@ export default async function HoyPage() {
 
       {/* Acciones rápidas (Sprint 2 les da vida) */}
       <section className="mt-6 flex flex-col gap-3">
-        <a href="/fiados" className="btn btn-primary">
+        <Link href="/fiados" className="btn btn-primary">
           📒 Anotar fiado
-        </a>
+        </Link>
         <a href="/ventas" className="btn btn-secondary">
           💵 Anotar venta
         </a>
