@@ -505,6 +505,40 @@ Lo implementado coincide con §2 y §7, con estas **desviaciones y decisiones to
    La carrera de registro por celular repetido (409) sigue pendiente para el paso 3.
 5. **`down.sql` se niega** si existen usuarios sin celular (empleados); no cambia nada y avisa.
 
+### Estado del paso 1 (actualización): CHECK validados
+
+Migración `20261111130000_r2_validar_checks` (con `down.sql`): valida los 5 CHECK que quedaron `NOT VALID` (autoría y pareja
+`voidedAt`/`voidedByUserId`). Antes comprueba a mano que no haya violaciones y se detiene con un mensaje claro si las hay. Probada
+up → down → up en un schema aislado de la BD de pruebas y aplicada a dev (`convalidated = true` en los 5). Con esto el "límite conocido
+de `NOT VALID`" de la nota anterior deja de aplicar: ya no hay filas históricas sin autor, y el CHECK rige para todas.
+
+### Estado del paso 2 (implementado)
+
+Núcleo de sesión y autorización, tal como lo describen §4.1 a §4.4, con estas **decisiones y desviaciones al implementar**:
+
+1. **Token mínimo:** `sub`, `tv`, `auth_at`, `iat`, `exp` (`lib/token.ts`). 30 días deslizantes con tope de 90 desde el login original;
+   se renueva solo cuando falta menos de la mitad y nunca más allá del tope. Los tokens anteriores (sin `tv`) quedan inválidos (D11).
+2. **Middleware sin BD** (`middleware.ts`): rutas públicas por coincidencia exacta (se tolera la barra final), `Origin` en POST/PUT/PATCH/DELETE
+   sobre `/api/**`, firma del token y renovación. Si la cookie es inservible la borra.
+3. **Validación contra la BD una vez por petición, en Node** (`lib/auth.ts`): una sola lectura por PK de `User` + `Store`. Rol y nombre salen
+   siempre de la BD. `getSession()` (páginas) está memoizada con `React.cache`; `route()` lee la cookie del propio request.
+4. **`route()` y matriz** (`lib/route.ts`, `lib/permissions.ts`): el handler recibe `{ user, store, db, params }`. `db = storeDb(store.id)`.
+   Agregué la acción `session.logout` a la matriz. `mustChangePin` ya se aplica aquí (solo `pin.change` pasa).
+5. **Formato de error único** `{ error, code }` (`lib/http.ts`): se conserva `error` (lo que leen las pantallas) y se agrega `code`.
+6. **Ruta nueva no prevista en el diseño: `GET /api/auth/expired`** (pública). Sin ella habría un bucle: el middleware (solo firma) manda
+   `/login → /hoy` y el layout (BD) manda `/hoy → /login` para una sesión revocada con firma buena. `expired` borra la cookie y manda a /login.
+7. **Origen esperado por entorno:** `APP_ORIGINS` (lista exacta; recomendada en producción) o, si no está, el `Host` de la petición sin mirar
+   el esquema (ver `lib/origin.ts` y `.env.example`). La petición mutadora sin `Origin` se rechaza.
+8. **Cookie:** `httpOnly`, `SameSite=Lax`, `Secure` y nombre `__Host-fiao_session` en producción (exige HTTPS); `fiao_session` en desarrollo.
+9. **Rutas migradas sin cambiar lo visible:** `/api/auth/{login,register,logout}`; sus consultas pasaron a `lib/auth-service.ts` y se **retiró la
+   excepción de ESLint** que permitía importar Prisma crudo en `app/api/auth/**`. El registro sigue respondiendo 200 (no 201) y la carrera de
+   registro por celular repetido sigue dando 500 (paso 3).
+10. **Redes contra rutas sin `route()`:** regla de ESLint (`no-restricted-syntax` en `app/api/**/route.*`) y `lib/route-coverage.test.ts` (recorre las
+    rutas, exige acción existente en la matriz, `runtime = "nodejs"` y limita `public: true` a 3 archivos). Ambas se probaron con un archivo malo.
+11. **Latencia de la lectura por PK** (dev, URL con pooler, 50 lecturas, desde la máquina de desarrollo hacia `us-east-1`): en caliente p50 ≈ 163 ms
+    y p95 ≈ 172 ms; tras 6 minutos de inactividad la **primera** lectura tardó ≈ 2,17 s y las 50 siguientes dieron p50 ≈ 173 ms y p95 ≈ 577 ms
+    (máx. ≈ 1,17 s). Domina la distancia de red, no la consulta. No se optimizó.
+
 ---
 
 ## 10. Riesgos y deuda (qué queda fuera y por qué)
