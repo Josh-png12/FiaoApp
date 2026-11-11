@@ -539,6 +539,33 @@ Núcleo de sesión y autorización, tal como lo describen §4.1 a §4.4, con est
     y p95 ≈ 172 ms; tras 6 minutos de inactividad la **primera** lectura tardó ≈ 2,17 s y las 50 siguientes dieron p50 ≈ 173 ms y p95 ≈ 577 ms
     (máx. ≈ 1,17 s). Domina la distancia de red, no la consulta. No se optimizó.
 
+### Estado del paso 3 (implementado)
+
+Login y registro endurecidos (`lib/auth-service.ts`, `lib/pin.ts`, `lib/pin-policy.ts`, `lib/rate-limit.ts`, `lib/audit.ts`, `lib/client-ip.ts`, `lib/env.ts`).
+**Donde este documento decía otra cosa, ganó el prompt del paso 3:**
+
+1. **Variables:** `PIN_PEPPER` (una sola, `pinHashVersion = 2`; no `PIN_PEPPER_V2` + `PIN_PEPPER_CURRENT_VERSION`) y `TRUSTED_IP_HEADER` (no `CLIENT_IP_HEADER`).
+   En producción la app no arranca sin `JWT_SECRET` (≥ 32), `PIN_PEPPER` (≥ 32), `IP_HASH_KEY` (≥ 32), `TRUSTED_IP_HEADER` y `APP_ORIGINS`;
+   las tres claves deben ser distintas entre sí. La validación vive en `lib/env.ts` y la dispara `instrumentation.ts` (no al importar: `next build` no tiene secretos).
+2. **PIN:** v1 (bcrypt sin pepper) se verifica como v1 y, si el login es correcto, se re-hashea a v2 en esa misma sentencia. Sin fecha de corte para v1.
+   Política en `lib/pin-policy.ts` (módulo sin dependencias de Node, compartido con el formulario): 4–6 dígitos; rechaza iguales, secuencias, bloques repetidos,
+   columna del teclado (2580), años 1950–2030 de 4 dígitos, lista de comunes y los últimos dígitos del propio celular.
+3. **Límites** (`RateLimit`, una sentencia atómica `INSERT … ON CONFLICT DO UPDATE`): 5 fallos/15 min por (cuenta, IP); 25/h por cuenta; 30/10 min por IP; 5 registros/h por IP.
+   Bloqueo 5 → 15 → 60 min (tope 1 h); el de registro dura hasta que pase la hora. Los nombres de clave cambiaron a `acctip:`, `acct:`, `iplogin:`, `ipreg:` (+ `_u` para el cubo "unknown").
+   IP "unknown" (header ausente o inválido): cubo compartido más estricto (10 fallos/10 min; 3 registros/h). El 5.º fallo ya responde 429.
+   D15: una IP con `LOGIN_OK` de esa cuenta en 30 días no suma ni sufre SOLO el contador de cuenta; el del par (cuenta, IP) aplica siempre.
+4. **Sin enumeración:** celular inexistente, desactivado y PIN malo → mismo 401 y mismo mensaje, mismos contadores (con el celular enviado) y UN `bcrypt.compare`
+   (el inexistente usa `dummyVerify`, que también calcula el HMAC).
+5. **Auditoría** (`AuthEvent`): `LOGIN_OK`, `LOGIN_FAIL`, `LOGIN_LOCKED` (login y registro; `meta.scope`), `STORE_REGISTERED`. IP solo como HMAC (`IP_HASH_KEY`).
+   Celular: `meta.acct` (HMAC) y `meta.phoneLast4` (últimos 4). **El re-hash a v2 es `meta.rehashedToV2` del `LOGIN_OK`** (no hay tipo propio en el enum; añadirlo exigiría migración).
+   Nada va a la consola. Limpieza oportunista sin cron: 2 % de los logins/registros, como máximo cada 10 min por proceso; `RateLimit` > 48 h y `AuthEvent` > 180 días.
+6. **Registro:** la carrera por celular repetido devuelve 409 (probado: un 200 y un 409); sigue respondiendo 200 al éxito.
+7. **Presupuesto de consultas:** login correcto = **3** (límites, usuario+tienda, una sentencia de éxito). Prisma hace por defecto DOS consultas para `User` + `Store`;
+   se activó `previewFeatures = ["relationJoins"]` y `relationLoadStrategy: "join"` (también en `resolveSession`). **Corrección al paso 2:** la lectura de sesión de la nota anterior
+   eran en realidad dos consultas (≈ 150 ms medidos ahora); con el JOIN es una (p50 ≈ 77 ms, p95 ≈ 86 ms, dev con pooler, 50 lecturas en caliente). Los ≈ 163 ms de arriba eran las dos consultas.
+8. **Pruebas de integración estabilizadas:** la URL de pruebas ya era directa (sin `-pooler`) y no hay candados de sesión; la causa de los dos fallos intermitentes del paso 2 **no quedó probada**.
+   Se agregó calentamiento (`globalSetup`: `SELECT 1`), cliente propio del arnés con URL directa, `hookTimeout` de 120 s y reintento acotado SOLO para errores de conexión (nunca aserciones).
+
 ---
 
 ## 10. Riesgos y deuda (qué queda fuera y por qué)
