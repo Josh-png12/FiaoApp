@@ -1,9 +1,14 @@
 // POST /api/auth/register — crea la tienda + usuario DUEÑO y abre sesión. Ruta pública.
+// R2 paso 3: política de PIN, hash con pepper (v2), 5 registros/hora por IP, 409 en la carrera por celular.
+// El éxito sigue siendo 200 (no se cambia a 201).
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isValidPin, normalizePhone } from "@/lib/auth";
+import { normalizePhone } from "@/lib/auth";
 import { registerOwnerStore } from "@/lib/auth-service";
-import { jsonError } from "@/lib/http";
+import { getClientIp } from "@/lib/client-ip";
+import { getEnv } from "@/lib/env";
+import { jsonError, tooManyRequests } from "@/lib/http";
+import { validatePin } from "@/lib/pin-policy";
 import { route, withSessionCookie } from "@/lib/route";
 import { signToken } from "@/lib/token";
 
@@ -23,16 +28,22 @@ export const POST = route({ public: true }, async (req) => {
 
   const phone = normalizePhone(parsed.data.phone);
   if (!phone) return jsonError(400, "INVALID_PHONE", "El número de celular no es válido");
-  if (!isValidPin(parsed.data.pin)) {
-    return jsonError(400, "INVALID_PIN", "El PIN debe tener entre 4 y 6 números");
+
+  const pinCheck = validatePin(parsed.data.pin, { phone });
+  if (!pinCheck.ok) {
+    return jsonError(400, pinCheck.problem === "WEAK" ? "WEAK_PIN" : "INVALID_PIN", pinCheck.message);
   }
 
-  const result = await registerOwnerStore({
-    storeName: parsed.data.storeName.trim(),
-    ownerName: parsed.data.ownerName.trim(),
-    phone,
-    pin: parsed.data.pin,
-  });
+  const result = await registerOwnerStore(
+    {
+      storeName: parsed.data.storeName.trim(),
+      ownerName: parsed.data.ownerName.trim(),
+      phone,
+      pin: parsed.data.pin,
+    },
+    { ip: getClientIp(req.headers, getEnv().trustedIpHeader), userAgent: req.headers.get("user-agent") }
+  );
+  if (result.kind === "locked") return tooManyRequests(result.retryAfterSeconds);
   if (result.kind === "phone_taken") {
     return jsonError(409, "PHONE_TAKEN", "Ese celular ya está registrado. Intenta entrar.");
   }

@@ -49,6 +49,7 @@ export async function resolveSession(token: string): Promise<Session | null> {
   if (!claims) return null;
 
   const u = await prisma.user.findUnique({
+    relationLoadStrategy: "join", // User + Store en UNA consulta (por defecto Prisma hace dos)
     where: { id: claims.userId },
     select: {
       id: true,
@@ -90,7 +91,3 @@ export function normalizePhone(input: string): string | null {
   return null;
 }
 
-/** Valida PIN: 4 a 6 dígitos. (La política de PIN triviales llega en el paso 3.) */
-export function isValidPin(pin: string): boolean {
-  return /^\d{4,6}$/.test(pin);
-}

@@ -16,6 +16,8 @@
 
 generator client {
   provider = "prisma-client-js"
+  // relationJoins: permite relationLoadStrategy: "join" (User + Store en UNA consulta, ver lib/auth.ts).
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

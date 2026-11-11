@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { rateLimitedMessage, retryAfterFrom } from "@/lib/wait-text";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -10,9 +11,17 @@ export default function LoginPage() {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Bloqueo por demasiados intentos: el botón se deshabilita hasta que pase el tiempo de Retry-After.
+  const [blocked, setBlocked] = useState(false);
+  const unblockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (unblockTimer.current) clearTimeout(unblockTimer.current);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || blocked) return;
     setError("");
     setLoading(true);
     try {
@@ -21,9 +30,17 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, pin }),
       });
-      const data = await res.json();
+      if (res.status === 429) {
+        const seconds = retryAfterFrom(res);
+        setError(rateLimitedMessage(seconds));
+        setBlocked(true);
+        unblockTimer.current = setTimeout(() => setBlocked(false), seconds * 1000);
+        return;
+      }
+      await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error ?? "No se pudo entrar. Intenta de nuevo.");
+        // Mismo mensaje exista o no el celular: no se revela nada.
+        setError(res.status === 401 ? "El celular o el PIN no coinciden" : "No se pudo entrar. Intenta de nuevo.");
         return;
       }
       router.push("/hoy");
@@ -49,7 +66,7 @@ export default function LoginPage() {
           <input
             className="input-big"
             type="tel"
-            inputMode="tel"
+            inputMode="numeric"
             autoComplete="tel"
             placeholder="300 123 4567"
             value={phone}
@@ -73,13 +90,11 @@ export default function LoginPage() {
           />
         </label>
 
-        {error && (
-          <p className="rounded-xl bg-red-50 p-3 text-center font-bold text-debt">
-            {error}
-          </p>
-        )}
+        <p aria-live="polite" className={error ? "rounded-xl bg-red-50 p-3 text-center font-bold text-debt" : "sr-only"}>
+          {error}
+        </p>
 
-        <button className="btn btn-primary" disabled={loading}>
+        <button className="btn btn-primary" disabled={loading || blocked}>
           {loading ? "Entrando..." : "Entrar"}
         </button>
       </form>

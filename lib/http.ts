@@ -5,6 +5,7 @@
 // Sin base de datos: sirve también en el middleware (Edge).
 // =====================================================================
 import { NextResponse } from "next/server";
+import { rateLimitedMessage } from "@/lib/wait-text";
 
 export interface ErrorBody {
   error: string;
@@ -27,8 +28,20 @@ export const forbidden = (message = "No tienes permiso para hacer esto") =>
   new HttpError(403, "FORBIDDEN", message);
 export const badRequest = (message: string, code = "BAD_REQUEST") => new HttpError(400, code, message);
 
-export function jsonError(status: number, code: string, message: string): NextResponse<ErrorBody> {
-  return NextResponse.json({ error: message, code }, { status });
+export function jsonError(
+  status: number,
+  code: string,
+  message: string,
+  headers?: Record<string, string>
+): NextResponse<ErrorBody> {
+  return NextResponse.json({ error: message, code }, { status, headers });
+}
+
+/** 429 con Retry-After (segundos). Mismo mensaje exista o no la cuenta. */
+export function tooManyRequests(retryAfterSeconds: number): NextResponse<ErrorBody> {
+  return jsonError(429, "RATE_LIMITED", rateLimitedMessage(retryAfterSeconds), {
+    "Retry-After": String(retryAfterSeconds),
+  });
 }
 
 /** Convierte un error en la respuesta única. Lo desconocido es 500 genérico (nunca se filtra el detalle). */
