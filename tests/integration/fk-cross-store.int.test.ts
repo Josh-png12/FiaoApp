@@ -121,6 +121,7 @@ const relations: {
           amount: "1000",
           voidedAt: new Date(),
           voidedByUserId: ref.userId,
+          voidReason: "prueba",
         },
       }),
   },
@@ -135,6 +136,7 @@ const relations: {
           total: "1000",
           voidedAt: new Date(),
           voidedByUserId: ref.userId,
+          voidReason: "prueba",
         },
       }),
   },
@@ -262,6 +264,7 @@ describe("UPDATE de storeId: no arrastra ni deja huérfanos los movimientos (ON 
         amount: "1000",
         voidedAt: new Date(),
         voidedByUserId: emp.id,
+        voidReason: "prueba",
       },
     });
     const err = await rejection(prisma.user.update({ where: { id: emp.id }, data: { storeId: B.storeId } }));

@@ -1,0 +1,13 @@
+import { z } from "zod";
+import { amountField } from "./amount";
+import { clientIdField, idField, noteField } from "./common";
+
+/** "Abonó": pago contra el SALDO GENERAL del cliente. Todo lo demás que venga en el body se IGNORA. */
+export const abonoSchema = z.object({
+  customerId: idField,
+  amount: amountField,
+  note: noteField,
+  clientId: clientIdField,
+});
+
+export type AbonoInput = z.output<typeof abonoSchema>;

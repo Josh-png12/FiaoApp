@@ -185,13 +185,13 @@ describe("autoría (createdByUserId) y anulación (voidedByUserId)", () => {
   });
 
   it("anulación completa (voidedAt + voidedByUserId de la misma tienda) se acepta", async () => {
-    const s = await sale({ createdByUserId: A.userId, voidedAt: new Date(), voidedByUserId: A.userId });
+    const s = await sale({ createdByUserId: A.userId, voidedAt: new Date(), voidedByUserId: A.userId, voidReason: "prueba" });
     expect(s.voidedByUserId).toBe(A.userId);
   });
 
   it("storeDb.void guarda quién anuló", async () => {
     const db = storeDb(A.storeId);
-    expect((await db.sale.void(A.saleId, A.userId)).count).toBe(1);
+    expect((await db.sale.void(A.saleId, A.userId, "prueba")).count).toBe(1);
     const s = await prisma.sale.findUniqueOrThrow({ where: { id: A.saleId } });
     expect(s.voidedAt).not.toBeNull();
     expect(s.voidedByUserId).toBe(A.userId);
@@ -199,14 +199,14 @@ describe("autoría (createdByUserId) y anulación (voidedByUserId)", () => {
 
   it("storeDb.void con un usuario de otra tienda: RelatedEntityError y la venta no se anula", async () => {
     const db = storeDb(A.storeId);
-    await expect(db.sale.void(A.saleId, B.userId)).rejects.toBeInstanceOf(RelatedEntityError);
+    await expect(db.sale.void(A.saleId, B.userId, "prueba")).rejects.toBeInstanceOf(RelatedEntityError);
     const s = await prisma.sale.findUniqueOrThrow({ where: { id: A.saleId } });
     expect(s.voidedAt).toBeNull();
     expect(s.voidedByUserId).toBeNull();
   });
 
   it("storeDb.void de un movimiento de otra tienda no afecta ninguna fila", async () => {
-    expect((await storeDb(A.storeId).sale.void(B.saleId, A.userId)).count).toBe(0);
+    expect((await storeDb(A.storeId).sale.void(B.saleId, A.userId, "prueba")).count).toBe(0);
   });
 
   it("el autor de una venta no se puede reasignar a un usuario de otra tienda", async () => {

@@ -14,8 +14,9 @@ const EVERYONE = ["OWNER", "EMPLOYEE"] as const;
 
 export const PERMISSIONS = {
   // Movimientos del día a día: el empleado puede registrarlos.
-  "sale.create": EVERYONE, // venta y fiado
-  "payment.create": EVERYONE, // abono
+  "sale.create": EVERYONE, // venta (con productos: sprint posterior)
+  "fiado.create": EVERYONE, // fiado: venta CREDIT libre a un cliente (Sprint 1)
+  "payment.create": EVERYONE, // abono contra el saldo general del cliente
   "customer.read": EVERYONE, // ver clientes y saldos
   "customer.create": EVERYONE, // sin esto no puede fiar a alguien nuevo (D5)
   "product.read": EVERYONE,
@@ -25,7 +26,8 @@ export const PERMISSIONS = {
   "customer.update": OWNER_ONLY,
   "customer.archive": OWNER_ONLY,
   "sale.void": OWNER_ONLY,
-  "payment.void": OWNER_ONLY,
+  "fiado.void": OWNER_ONLY, // anular un fiado (Sprint 1)
+  "payment.void": OWNER_ONLY, // anular un abono
   "product.write": OWNER_ONLY, // crear/editar productos y precios
   "stock.write": OWNER_ONLY, // entradas de inventario y proveedores
   "stats.profit.read": OWNER_ONLY,

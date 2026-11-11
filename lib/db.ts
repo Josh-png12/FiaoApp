@@ -117,12 +117,12 @@ export function storeDb(storeId: string) {
         assertScalarData(data);
         return translateFkError(() => prisma.sale.create({ data: { ...data, storeId } }));
       },
-      /** Anular (append-only): nunca borrar ni editar montos. Registra quién anula (R2: voidedByUserId). */
-      void: (id: string, voidedByUserId: string) =>
+      /** Anular (append-only): nunca borrar ni editar montos. Registra quién anula y por qué (voidedByUserId + voidReason, 3–200: lo exige el CHECK). */
+      void: (id: string, voidedByUserId: string, voidReason: string) =>
         translateFkError(() =>
           prisma.sale.updateMany({
             where: { id, storeId, voidedAt: null },
-            data: { voidedAt: new Date(), voidedByUserId },
+            data: { voidedAt: new Date(), voidedByUserId, voidReason },
           })
         ),
     },
@@ -140,11 +140,11 @@ export function storeDb(storeId: string) {
         assertScalarData(data);
         return translateFkError(() => prisma.payment.create({ data: { ...data, storeId } }));
       },
-      void: (id: string, voidedByUserId: string) =>
+      void: (id: string, voidedByUserId: string, voidReason: string) =>
         translateFkError(() =>
           prisma.payment.updateMany({
             where: { id, storeId, voidedAt: null },
-            data: { voidedAt: new Date(), voidedByUserId },
+            data: { voidedAt: new Date(), voidedByUserId, voidReason },
           })
         ),
     },

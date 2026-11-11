@@ -152,6 +152,7 @@ model Payment {
   voidedAt        DateTime? // anulación append-only
   // Quién anuló. CHECK (NOT VALID): voidedAt y voidedByUserId van juntos.
   voidedByUserId  String?
+  voidReason      String? // obligatorio (3–200) junto con voidedAt y voidedByUserId (CHECK void_reason)
   voidedBy        User?     @relation("PaymentVoidedBy", fields: [voidedByUserId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
   createdAt       DateTime  @default(now())
 
@@ -257,6 +258,7 @@ model Sale {
   voidedAt        DateTime?
   // Quién anuló. CHECK (NOT VALID): voidedAt y voidedByUserId van juntos.
   voidedByUserId  String?
+  voidReason      String? // obligatorio (3–200) junto con voidedAt y voidedByUserId (CHECK void_reason)
   voidedBy        User?       @relation("SaleVoidedBy", fields: [voidedByUserId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
   createdAt       DateTime    @default(now())
 

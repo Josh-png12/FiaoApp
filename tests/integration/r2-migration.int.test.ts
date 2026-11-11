@@ -200,7 +200,14 @@ describe("R2: up sobre datos existentes", () => {
       expect(structureR2.indexes.length).toBeGreaterThan(40);
       expect(structureR2.enums.some((e) => e.startsWith("AuthEventType "))).toBe(true);
       expect(structureR2.enums.length).toBeGreaterThanOrEqual(4);
-      expect(withoutValidated(structureR2)).toEqual(withoutValidated(real));
+      // public ya trae también migraciones POSTERIORES a R2 (Sprint 1: voidReason y sus CHECK): esta prueba solo compara hasta R2.
+      const upToR2 = (st: typeof real): typeof real => ({
+        ...st,
+        columns: st.columns.filter((x) => !/voidReason/.test(x)),
+        constraints: st.constraints.filter((x) => !/void_reason/.test(x)),
+        indexes: st.indexes.filter((x) => !/void_reason/.test(x)),
+      });
+      expect(withoutValidated(structureR2)).toEqual(withoutValidated(upToR2(real)));
     },
     TIMEOUT
   );

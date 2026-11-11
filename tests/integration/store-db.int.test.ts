@@ -107,16 +107,16 @@ describe("update / void con un id de otra tienda afectan 0 filas", () => {
   it("sale.void y payment.void", async () => {
     const payB = await prisma.payment.findFirstOrThrow({ where: { storeId: B.storeId } });
     const db = storeDb(A.storeId);
-    expect((await db.sale.void(B.saleId, A.userId)).count).toBe(0);
-    expect((await db.payment.void(payB.id, A.userId)).count).toBe(0);
+    expect((await db.sale.void(B.saleId, A.userId, "prueba")).count).toBe(0);
+    expect((await db.payment.void(payB.id, A.userId, "prueba")).count).toBe(0);
     expect((await prisma.sale.findUniqueOrThrow({ where: { id: B.saleId } })).voidedAt).toBeNull();
     expect((await prisma.payment.findUniqueOrThrow({ where: { id: payB.id } })).voidedAt).toBeNull();
   });
 
   it("sale.void propio anula una sola vez (append-only: no se borra)", async () => {
     const db = storeDb(A.storeId);
-    expect((await db.sale.void(A.saleId, A.userId)).count).toBe(1);
-    expect((await db.sale.void(A.saleId, A.userId)).count).toBe(0);
+    expect((await db.sale.void(A.saleId, A.userId, "prueba")).count).toBe(1);
+    expect((await db.sale.void(A.saleId, A.userId, "prueba")).count).toBe(0);
     const sale = await prisma.sale.findUniqueOrThrow({ where: { id: A.saleId } });
     expect(sale.voidedAt).not.toBeNull();
   });

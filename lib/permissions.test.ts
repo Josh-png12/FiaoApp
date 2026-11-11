@@ -5,6 +5,7 @@ import { ACTIONS, PERMISSIONS, can, isAction, type Action, type Role } from "./p
 // nueva a PERMISSIONS, este test falla hasta que se decida aquí su política.
 const EXPECTED: Record<Action, { OWNER: boolean; EMPLOYEE: boolean }> = {
   "sale.create": { OWNER: true, EMPLOYEE: true },
+  "fiado.create": { OWNER: true, EMPLOYEE: true },
   "payment.create": { OWNER: true, EMPLOYEE: true },
   "customer.read": { OWNER: true, EMPLOYEE: true },
   "customer.create": { OWNER: true, EMPLOYEE: true },
@@ -13,6 +14,7 @@ const EXPECTED: Record<Action, { OWNER: boolean; EMPLOYEE: boolean }> = {
   "customer.update": { OWNER: true, EMPLOYEE: false },
   "customer.archive": { OWNER: true, EMPLOYEE: false },
   "sale.void": { OWNER: true, EMPLOYEE: false },
+  "fiado.void": { OWNER: true, EMPLOYEE: false },
   "payment.void": { OWNER: true, EMPLOYEE: false },
   "product.write": { OWNER: true, EMPLOYEE: false },
   "stock.write": { OWNER: true, EMPLOYEE: false },
@@ -43,6 +45,8 @@ describe("matriz acción × rol (D5)", () => {
     const prohibidas: Action[] = [
       "sale.void",
       "payment.void",
+      "fiado.void",
+      "customer.update",
       "product.write",
       "customer.archive",
       "stats.profit.read",
@@ -53,9 +57,16 @@ describe("matriz acción × rol (D5)", () => {
   });
 
   it("lo que el empleado SÍ puede: registrar ventas, fiados y abonos, y ver clientes y saldos", () => {
-    for (const a of ["sale.create", "payment.create", "customer.read"] as Action[]) {
+    for (const a of ["sale.create", "fiado.create", "payment.create", "customer.read", "customer.create"] as Action[]) {
       expect(can("EMPLOYEE", a)).toBe(true);
     }
+  });
+
+  it("Sprint 1 (D5): ver cartera, crear cliente, fiar y abonar → todos; editar/archivar cliente y anular fiado/abono → solo OWNER", () => {
+    const todos: Action[] = ["customer.read", "customer.create", "fiado.create", "payment.create"];
+    const soloDueno: Action[] = ["customer.update", "customer.archive", "fiado.void", "payment.void"];
+    for (const a of todos) expect([can("OWNER", a), can("EMPLOYEE", a)]).toEqual([true, true]);
+    for (const a of soloDueno) expect([can("OWNER", a), can("EMPLOYEE", a)]).toEqual([true, false]);
   });
 
   it("una acción desconocida se niega, para cualquier rol (nunca se permite por omisión)", () => {
