@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HoyPage() {
   const session = (await getSession())!; // layout ya validó
-  const db = storeDb(session.storeId);
+  const db = storeDb(session.store.id);
   const hoy = bogotaDayRange();
 
   const [ventasHoy, fiadoHoy, fiadoTotal, abonosTotal, abonosHoy] =
@@ -52,7 +52,7 @@ export default async function HoyPage() {
       <p className="text-stone-500 first-letter:uppercase">
         {formatBogotaDate()}
       </p>
-      <h1 className="mb-6 text-2xl font-black">Hola, {session.name} 👋</h1>
+      <h1 className="mb-6 text-2xl font-black">Hola, {session.user.name} 👋</h1>
 
       {/* Lo más importante primero: cuánto me deben */}
       <section className="mb-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200">

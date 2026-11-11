@@ -1,16 +1,13 @@
-// POST /api/auth/register — crea la tienda + usuario DUEÑO y abre sesión.
-import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
+// POST /api/auth/register — crea la tienda + usuario DUEÑO y abre sesión. Ruta pública.
+import { NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
-import { generateStoreCode } from "@/lib/store-code";
-import {
-  signSession,
-  setSessionCookie,
-  normalizePhone,
-  isValidPin,
-} from "@/lib/auth";
+import { isValidPin, normalizePhone } from "@/lib/auth";
+import { registerOwnerStore } from "@/lib/auth-service";
+import { jsonError } from "@/lib/http";
+import { route, withSessionCookie } from "@/lib/route";
+import { signToken } from "@/lib/token";
+
+export const runtime = "nodejs";
 
 const schema = z.object({
   storeName: z.string().min(2).max(80),
@@ -19,76 +16,27 @@ const schema = z.object({
   pin: z.string(),
 });
 
-export async function POST(req: NextRequest) {
+export const POST = route({ public: true }, async (req) => {
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Datos incompletos" }, { status: 400 });
-  }
+  if (!parsed.success) return jsonError(400, "BAD_REQUEST", "Datos incompletos");
 
   const phone = normalizePhone(parsed.data.phone);
-  if (!phone) {
-    return NextResponse.json(
-      { error: "El número de celular no es válido" },
-      { status: 400 }
-    );
-  }
+  if (!phone) return jsonError(400, "INVALID_PHONE", "El número de celular no es válido");
   if (!isValidPin(parsed.data.pin)) {
-    return NextResponse.json(
-      { error: "El PIN debe tener entre 4 y 6 números" },
-      { status: 400 }
-    );
+    return jsonError(400, "INVALID_PIN", "El PIN debe tener entre 4 y 6 números");
   }
 
-  const existing = await prisma.user.findUnique({ where: { phone } });
-  if (existing) {
-    return NextResponse.json(
-      { error: "Ese celular ya está registrado. Intenta entrar." },
-      { status: 409 }
-    );
-  }
-
-  const pinHash = await bcrypt.hash(parsed.data.pin, 10);
-
-  // Store.code es obligatorio y único (R2): se genera aquí y se reintenta si choca con otro.
-  // (La carrera de registro por celular repetido, P2002 en phone, se resuelve en el paso 3.)
-  const ownerData = {
-    name: parsed.data.ownerName.trim(),
+  const result = await registerOwnerStore({
+    storeName: parsed.data.storeName.trim(),
+    ownerName: parsed.data.ownerName.trim(),
     phone,
-    pinHash,
-    role: "OWNER" as const,
-  };
-  let store;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      store = await prisma.store.create({
-        data: {
-          code: generateStoreCode(),
-          name: parsed.data.storeName.trim(),
-          ownerName: parsed.data.ownerName.trim(),
-          phone,
-          users: { create: ownerData },
-        },
-        include: { users: true },
-      });
-      break;
-    } catch (e) {
-      const codeCollision =
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === "P2002" &&
-        String(e.meta?.target ?? "").includes("code");
-      if (!codeCollision || attempt >= 5) throw e;
-    }
+    pin: parsed.data.pin,
+  });
+  if (result.kind === "phone_taken") {
+    return jsonError(409, "PHONE_TAKEN", "Ese celular ya está registrado. Intenta entrar.");
   }
 
-  const user = store.users[0];
-  const token = await signSession({
-    userId: user.id,
-    storeId: store.id,
-    role: "OWNER",
-    name: user.name,
-  });
-  await setSessionCookie(token);
-
-  return NextResponse.json({ ok: true, storeName: store.name });
-}
+  const { token, maxAge } = await signToken({ userId: result.user.id, tokenVersion: result.user.tokenVersion });
+  return withSessionCookie(NextResponse.json({ ok: true, storeName: result.storeName }), token, maxAge);
+});

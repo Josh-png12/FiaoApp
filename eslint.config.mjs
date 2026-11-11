@@ -11,15 +11,14 @@ const eslintConfig = [
 
   // Regla 5 de CLAUDE.md (multi-tenant): el cliente Prisma crudo solo se importa
   // desde lib/ (donde vive storeDb). Todo lo demás usa storeDb(session.storeId).
-  // Excepciones, a propósito:
-  //  - app/api/auth/**: TEMPORAL. login/register consultan User/Store antes de que
-  //    exista una sesión con storeId. Se retira cuando el Prompt 3 (R2) mueva esas
-  //    consultas a lib/.
+  // Excepción, a propósito:
   //  - tests/**: las pruebas de integración necesitan el cliente crudo para intentar
   //    escrituras cruzadas entre tiendas y comprobar que la BD las rechaza.
+  // (La excepción temporal de app/api/auth/** se retiró en R2 paso 2: esas consultas viven en
+  //  lib/auth-service.ts.)
   {
     files: ["**/*.{ts,tsx,mts,js,mjs}"],
-    ignores: ["lib/**", "app/api/auth/**", "tests/**"],
+    ignores: ["lib/**", "tests/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -38,6 +37,34 @@ const eslintConfig = [
                 "No importes el cliente Prisma crudo: usa storeDb(session.storeId) de @/lib/db (multi-tenant).",
             },
           ],
+        },
+      ],
+    },
+  },
+
+  // R2 paso 2 (docs/R2-AUTENTICACION.md §4.4): todo route handler de /api se declara con route() de
+  // @/lib/route, que verifica sesión y rol. Prohibido exportar GET/POST/PUT/PATCH/DELETE de otra forma:
+  // así no se puede "olvidar" el chequeo. (Red de respaldo: lib/route-coverage.test.ts.)
+  {
+    files: ["app/api/**/route.{ts,tsx,js,jsx,mjs}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `ExportNamedDeclaration > FunctionDeclaration[id.name=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/]`,
+          message: "No exportes el handler como función suelta: usa export const POST = route({ action: ... }, handler) de @/lib/route.",
+        },
+        {
+          selector: `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/]:not([init.type='CallExpression'][init.callee.name='route'])`,
+          message: "El handler debe ser route({ action | public: true }, handler) de @/lib/route; así se verifica la sesión y el rol.",
+        },
+        {
+          selector: `ExportSpecifier[exported.name=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/]`,
+          message: "No reexportes handlers HTTP: declara export const X = route(...) en este archivo.",
+        },
+        {
+          selector: `ExportDefaultDeclaration`,
+          message: "Los route handlers no usan export default.",
         },
       ],
     },

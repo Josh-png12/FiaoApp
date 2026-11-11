@@ -6,7 +6,8 @@ export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const session = await getSession();
-  if (!session) redirect("/login");
+  // Sin sesión válida en la BD (revocada, usuario desactivado, vencida): /api/auth/expired borra la cookie y manda a /login.
+  if (!session) redirect("/api/auth/expired");
 
   return (
     <div className="flex min-h-dvh flex-col">
