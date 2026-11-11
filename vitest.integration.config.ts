@@ -8,10 +8,12 @@ export default defineConfig({
     include: ["tests/integration/**/*.int.test.ts"],
     environment: "node",
     setupFiles: ["tests/integration/setup.ts"],
+    // Calentamiento de Neon (SELECT 1 con reintento solo por conexión en frío) antes de la suite.
+    globalSetup: ["tests/integration/global-setup.ts"],
     // Una sola BD compartida: los archivos corren en serie para no pisarse.
     fileParallelism: false,
     testTimeout: 60_000,
-    hookTimeout: 60_000,
+    hookTimeout: 120_000,
   },
   resolve: {
     alias: {

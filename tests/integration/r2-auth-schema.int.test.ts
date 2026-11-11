@@ -14,7 +14,7 @@ const check = (name: string) => new RegExp(`check constraint.{0,4}${name}`, "i")
 let n = 0;
 const uniq = () => `${Date.now().toString(36)}${(n++).toString(36)}`;
 
-beforeAll(resetDb);
+beforeAll(resetDb, 120_000);
 beforeEach(async () => {
   await resetDb();
   ({ A, B } = await seedTwoStores());

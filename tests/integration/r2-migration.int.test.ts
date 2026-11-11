@@ -5,7 +5,8 @@
 // y comprueba datos, estructura (columnas, restricciones, índices, enums) y el relleno de códigos.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "./helpers";
-import { createHarness, splitSql, sqlOf, structure } from "./migration-harness";
+import { createHarness, ddl, splitSql, sqlOf, structure } from "./migration-harness";
+import { withColdRetry } from "./cold";
 
 const SCHEMA = "mig_r2";
 const R2 = "20261111120000_r2_auth_schema_autoria";
@@ -44,8 +45,8 @@ let structureR1: Awaited<ReturnType<typeof structure>>;
 let structureR2: Awaited<ReturnType<typeof structure>>;
 
 beforeAll(async () => {
-  await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
-  await prisma.$executeRawUnsafe(`CREATE SCHEMA ${SCHEMA}`);
+  await withColdRetry(() => ddl.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`));
+  await withColdRetry(() => ddl.$executeRawUnsafe(`CREATE SCHEMA ${SCHEMA}`));
 
   // Guardia: todo lo que sigue corre en el schema aislado, jamás en "public".
   const sp = await rows<{ search_path: string }>(`SHOW search_path`);
@@ -81,7 +82,7 @@ beforeAll(async () => {
 }, TIMEOUT);
 
 afterAll(async () => {
-  await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+  await withColdRetry(() => ddl.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`));
 }, TIMEOUT);
 
 describe("R2: up sobre datos existentes", () => {

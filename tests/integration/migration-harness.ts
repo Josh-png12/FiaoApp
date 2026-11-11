@@ -4,7 +4,27 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { PrismaClient } from "@prisma/client";
+import { resolveTestUrl } from "./env";
+import { withColdRetry } from "./cold";
+
+/** URL DIRECTA (sin -pooler) de la BD de pruebas: el DDL y los schemas aislados no deben pasar por el pooler. */
+export function directTestUrl(url: string): string {
+  const u = new URL(url);
+  u.hostname = u.hostname.replace("-pooler", "");
+  return u.toString();
+}
+
+let ddlClient: PrismaClient | undefined;
+/** Cliente propio del arnés de migraciones, siempre contra la URL directa de pruebas. */
+export const ddl: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_t, prop) {
+    ddlClient ??= new PrismaClient({ datasourceUrl: directTestUrl(resolveTestUrl()) });
+    const v = ddlClient[prop as keyof PrismaClient];
+    return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(ddlClient) : v;
+  },
+});
+const prisma = ddl;
 
 export type Tx = Prisma.TransactionClient;
 
@@ -106,8 +126,10 @@ export function createHarness(schema: string) {
   const structureNow = () => inSchema((tx) => structure(tx, schema));
 
   async function create() {
-    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    await prisma.$executeRawUnsafe(`CREATE SCHEMA ${schema}`);
+    await withColdRetry(async () => {
+      await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await prisma.$executeRawUnsafe(`CREATE SCHEMA ${schema}`);
+    });
     // Guardia: todo lo que sigue corre en el schema aislado, jamás en "public".
     const sp = await rows<{ search_path: string }>(`SHOW search_path`);
     if (sp[0].search_path !== schema) throw new Error(`search_path inesperado: ${sp[0].search_path}`);

@@ -3,25 +3,15 @@
 // 2) SE NIEGA a correr si apunta al mismo servidor que DATABASE_URL del .env (desarrollo).
 // 3) Fuerza process.env.DATABASE_URL = DATABASE_URL_TEST antes de que Prisma se instancie,
 //    así lib/prisma.ts y storeDb hablan con la BD de pruebas.
-import fs from "node:fs";
-import path from "node:path";
-import { assertSafeTestDatabase } from "./guard";
+import { resolveTestUrl } from "./env";
 
-function readEnvFile(name: string): Record<string, string> {
-  const file = path.resolve(process.cwd(), name);
-  if (!fs.existsSync(file)) return {};
-  const out: Record<string, string> = {};
-  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
-    if (!m) continue;
-    out[m[1]] = m[2].replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
-  }
-  return out;
-}
+process.env.DATABASE_URL = resolveTestUrl();
 
-const testUrl = assertSafeTestDatabase(
-  process.env.DATABASE_URL_TEST ?? readEnvFile(".env.test").DATABASE_URL_TEST,
-  readEnvFile(".env").DATABASE_URL
-);
-
-process.env.DATABASE_URL = testUrl;
+// Variables de seguridad del paso 3 (lib/env.ts): de .env.test; si no existe (CI), valores fijos de PRUEBA
+// distintos entre sí. Nunca se imprimen.
+import { readEnvFile } from "./env";
+const testEnv = readEnvFile(".env.test");
+process.env.PIN_PEPPER ??= testEnv.PIN_PEPPER ?? "pepper-de-pruebas-0123456789-abcdefghij";
+process.env.IP_HASH_KEY ??= testEnv.IP_HASH_KEY ?? "clave-ip-de-pruebas-0123456789-klmnopq";
+process.env.TRUSTED_IP_HEADER ??= testEnv.TRUSTED_IP_HEADER ?? "x-real-ip";
+process.env.JWT_SECRET ??= testEnv.JWT_SECRET ?? "jwt-de-pruebas-0123456789-abcdefghijklmno";

@@ -16,7 +16,7 @@ let employeeA: string;
 beforeAll(() => {
   process.env.JWT_SECRET = SECRET;
 });
-beforeAll(resetDb);
+beforeAll(resetDb, 120_000);
 beforeEach(async () => {
   await resetDb();
   ({ A, B } = await seedTwoStores());

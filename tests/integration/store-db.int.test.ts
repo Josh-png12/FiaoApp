@@ -7,7 +7,7 @@ import { prisma, resetDb, seedTwoStores, type Seed } from "./helpers";
 let A: Seed;
 let B: Seed;
 
-beforeAll(resetDb);
+beforeAll(resetDb, 120_000);
 beforeEach(async () => {
   await resetDb();
   ({ A, B } = await seedTwoStores());

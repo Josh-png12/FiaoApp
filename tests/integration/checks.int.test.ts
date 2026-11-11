@@ -6,7 +6,7 @@ const CHECK = /check constraint|violates check|_chk/i;
 
 let A: Seed;
 
-beforeAll(resetDb);
+beforeAll(resetDb, 120_000);
 beforeEach(async () => {
   await resetDb();
   A = await seedStore("A");

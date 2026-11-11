@@ -3,6 +3,7 @@
 // storeDb no permitiría y comprobar que la BD las rechaza por sí sola.
 import { prisma } from "@/lib/prisma";
 import { generateStoreCode } from "@/lib/store-code";
+import { withColdRetry } from "./cold";
 
 export { prisma };
 
@@ -11,6 +12,10 @@ const next = () => `${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 /** Vacía todas las tablas de negocio (solo existe la BD de pruebas aquí). */
 export async function resetDb() {
+  await withColdRetry(() => truncateAll());
+}
+
+async function truncateAll() {
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "AuthEvent","RateLimit","SaleItem","Sale","Payment","StockEntry","SupplierDebt","CashClosing",' +
       '"Product","Category","Supplier","Customer","User","Store" RESTART IDENTITY CASCADE'

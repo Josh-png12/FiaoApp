@@ -12,7 +12,7 @@ const restrict = (fk: string) =>
   // Prisma escapa las comillas dentro del mensaje (\"fk\"): se toleran 0–3 caracteres antes del nombre.
   new RegExp(`violates RESTRICT setting of foreign key constraint .{0,3}${fk}`);
 
-beforeAll(resetDb);
+beforeAll(resetDb, 120_000);
 beforeEach(async () => {
   await resetDb();
   ({ A, B } = await seedTwoStores());
