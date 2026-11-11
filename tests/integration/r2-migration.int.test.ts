@@ -3,116 +3,20 @@
 // que usan las demás pruebas:
 //   init -> r1 -> [datos "legados"] -> r2 (up) -> down -> r2 (up de nuevo)
 // y comprueba datos, estructura (columnas, restricciones, índices, enums) y el relleno de códigos.
-import fs from "node:fs";
-import path from "node:path";
-import type { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "./helpers";
+import { createHarness, splitSql, sqlOf, structure } from "./migration-harness";
 
 const SCHEMA = "mig_r2";
-const MIG_DIR = path.resolve(process.cwd(), "prisma/migrations");
 const R2 = "20261111120000_r2_auth_schema_autoria";
 const TIMEOUT = 240_000;
+const { inSchema, run, exec, rows } = createHarness(SCHEMA);
 
-const sqlOf = (dir: string, file = "migration.sql") => fs.readFileSync(path.join(MIG_DIR, dir, file), "utf8");
-
-/** Parte un script en sentencias respetando comentarios, comillas simples y bloques $$ ... $$. */
-function splitSql(sql: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let inDollar = false;
-  for (let i = 0; i < sql.length; i++) {
-    const two = sql.slice(i, i + 2);
-    if (!inDollar && two === "--") {
-      const nl = sql.indexOf("\n", i);
-      i = nl === -1 ? sql.length : nl - 1;
-      continue;
-    }
-    if (two === "$$") {
-      inDollar = !inDollar;
-      cur += "$$";
-      i++;
-      continue;
-    }
-    const ch = sql[i];
-    if (ch === "'" && !inDollar) {
-      let j = i + 1;
-      while (j < sql.length) {
-        if (sql[j] === "'") {
-          if (sql[j + 1] === "'") {
-            j += 2;
-            continue;
-          }
-          break;
-        }
-        j++;
-      }
-      cur += sql.slice(i, j + 1);
-      i = j;
-      continue;
-    }
-    if (ch === ";" && !inDollar) {
-      if (cur.trim()) out.push(cur.trim());
-      cur = "";
-      continue;
-    }
-    cur += ch;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-
-type Tx = Prisma.TransactionClient;
-
-/**
- * Ejecuta `fn` en una transacción con search_path = schema aislado. El SQL crudo de Prisma NO respeta
- * el parámetro ?schema= de la URL, así que se fija explícitamente en cada transacción (SET LOCAL).
- */
-async function inSchema<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$executeRawUnsafe(`SET LOCAL search_path TO ${SCHEMA}`);
-      return fn(tx);
-    },
-    { timeout: 120_000, maxWait: 30_000 }
-  );
-}
-
-/** Ejecuta un script completo en UNA transacción (igual que lo hace `migrate deploy`). */
-async function run(sql: string) {
-  const stmts = splitSql(sql);
-  await inSchema(async (tx) => {
-    for (const s of stmts) await tx.$executeRawUnsafe(s);
-  });
-}
-
-const exec = (sql: string) => inSchema((tx) => tx.$executeRawUnsafe(sql));
-
-async function rows<T = Record<string, unknown>>(sql: string): Promise<T[]> {
-  return inSchema(async (tx) => (await tx.$queryRawUnsafe(sql)) as T[]);
-}
-
-/** Estructura completa del schema (sin nombres de schema para poder comparar con "public"). */
-async function structure(db: { $queryRawUnsafe: Tx["$queryRawUnsafe"] }, schema: string) {
-  const strip = (s: string) => s.replace(new RegExp(`"?${schema}"?\\.`, "g"), "");
-  const q = async (sql: string) => (await db.$queryRawUnsafe(sql)) as Record<string, string>[];
-  const columns = (
-    await q(`SELECT table_name||'.'||column_name||' '||data_type||' null='||is_nullable||' def='||coalesce(column_default,'-') AS v
-             FROM information_schema.columns WHERE table_schema = '${schema}' AND table_name <> '_prisma_migrations' ORDER BY 1`)
-  ).map((r) => strip(r.v));
-  const constraints = (
-    await q(`SELECT conrelid::regclass::text||' '||conname||' '||pg_get_constraintdef(oid)||' valid='||convalidated::text AS v
-             FROM pg_constraint WHERE connamespace = '${schema}'::regnamespace AND conrelid::regclass::text NOT LIKE '%_prisma_migrations%' ORDER BY 1`)
-  ).map((r) => strip(r.v));
-  const indexes = (
-    await q(`SELECT tablename||' '||indexname||' '||indexdef AS v FROM pg_indexes WHERE schemaname = '${schema}' AND tablename <> '_prisma_migrations' ORDER BY 1`)
-  ).map((r) => strip(r.v));
-  const enums = (
-    await q(`SELECT t.typname||' '||string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder) AS v
-             FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid WHERE t.typnamespace = '${schema}'::regnamespace GROUP BY t.typname ORDER BY 1`)
-  ).map((r) => r.v);
-  return { columns, constraints, indexes, enums };
-}
+/** La BD "public" ya tiene aplicada también r2_validar_checks (CHECK validados); aquí solo se compara el resto. */
+const withoutValidated = <T extends { constraints: string[] }>(st: T): T => ({
+  ...st,
+  constraints: st.constraints.map((c) => c.replace(/ valid=(true|false)$/, "").replace(/ NOT VALID/, "")),
+});
 
 const TABLES = ["Store", "User", "Customer", "Product", "Sale", "Payment", "StockEntry"];
 
@@ -295,7 +199,7 @@ describe("R2: up sobre datos existentes", () => {
       expect(structureR2.indexes.length).toBeGreaterThan(40);
       expect(structureR2.enums.some((e) => e.startsWith("AuthEventType "))).toBe(true);
       expect(structureR2.enums.length).toBeGreaterThanOrEqual(4);
-      expect(structureR2).toEqual(real);
+      expect(withoutValidated(structureR2)).toEqual(withoutValidated(real));
     },
     TIMEOUT
   );
