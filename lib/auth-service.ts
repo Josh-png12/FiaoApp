@@ -18,7 +18,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getEnv } from "@/lib/env";
 import { generateStoreCode } from "@/lib/store-code";
-import { UNKNOWN_IP } from "@/lib/client-ip";
+import { UNKNOWN_IP, warnUnknownIpOnce } from "@/lib/client-ip";
 import { dummyVerify, hashPin, PIN_VERSION_CURRENT, verifyPin } from "@/lib/pin";
 import { hashAccount, hashIp, phoneLast4, recordAuthEvent, trimUserAgent } from "@/lib/audit";
 import {
@@ -91,6 +91,7 @@ export async function login(input: { phone: string; pin: string }, meta: Request
   });
 
   maybeCleanup(now);
+  if (unknownIp) warnUnknownIpOnce();
 
   // 1) ¿bloqueado? Par (cuenta, IP) e IP bloquean siempre.
   const states = await readStates([keys.acctIp, keys.acct, keys.ip]);
@@ -213,6 +214,7 @@ export async function registerOwnerStore(
   });
 
   maybeCleanup(now);
+  if (unknownIp) warnUnknownIpOnce();
 
   const state = (await readStates([regKey])).get(regKey);
   if (isLocked(state, now)) {

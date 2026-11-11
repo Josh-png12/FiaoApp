@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import {
   LIMITS,
+  UNKNOWN_IP_LOGIN_MAX_FAILS,
+  UNKNOWN_IP_REGISTER_MAX,
   LOCK_STEPS_MS,
   applyFailure,
   isLocked,
@@ -93,9 +95,14 @@ describe("progresión del bloqueo: 5 min → 15 min → 1 h (máximo)", () => {
     expect(s!.lockedUntil!.getTime() - at(4000).getTime()).toBe(HOUR);
   });
 
-  it("la IP 'unknown' tiene límites MÁS estrictos que una IP conocida", () => {
-    expect(LIMITS.iplogin_u.max).toBeLessThan(LIMITS.iplogin.max);
-    expect(LIMITS.ipreg_u.max).toBeLessThan(LIMITS.ipreg.max);
+  it("la IP 'unknown' es un cubo COMPARTIDO: límites holgados y con nombre (100 fallos / 10 min)", () => {
+    expect(UNKNOWN_IP_LOGIN_MAX_FAILS).toBe(100);
+    expect(LIMITS.iplogin_u).toEqual({ max: 100, windowMs: 10 * MIN });
+    expect(LIMITS.ipreg_u.max).toBe(UNKNOWN_IP_REGISTER_MAX);
+    // 3 tenderos que se equivocan de PIN NO pueden bloquear a todos
+    let s: RateState | null = null;
+    for (let i = 0; i < 9; i++) s = applyFailure(s, LIMITS.iplogin_u, at(i * 1000));
+    expect(isLocked(s, at(10_000))).toBe(false);
   });
 });
 

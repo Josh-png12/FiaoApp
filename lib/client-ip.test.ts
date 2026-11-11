@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UNKNOWN_IP, getClientIp } from "./client-ip";
+import { UNKNOWN_IP, getClientIp, resetUnknownIpWarning, warnUnknownIpOnce } from "./client-ip";
 
 const h = (o: Record<string, string>) => new Headers(o);
 
@@ -34,5 +34,25 @@ describe("getClientIp", () => {
     expect(getClientIp(h({ "x-real-ip": "2001:db8::1" }), "x-real-ip")).toBe("2001:db8::1");
     expect(getClientIp(h({ "x-real-ip": "[2001:db8::1]:443" }), "x-real-ip")).toBe("2001:db8::1");
     expect(getClientIp(h({ "x-real-ip": "203.0.113.7:51234" }), "x-real-ip")).toBe("203.0.113.7");
+  });
+});
+
+describe("warnUnknownIpOnce", () => {
+  it("en producción avisa como máximo UNA vez por hora y sin datos de usuario", () => {
+    resetUnknownIpWarning();
+    const msgs: string[] = [];
+    const warn = (m: string) => msgs.push(m);
+    const T = 1_000_000_000;
+    expect(warnUnknownIpOnce({ now: T, production: true, warn })).toBe(true);
+    expect(warnUnknownIpOnce({ now: T + 59 * 60_000, production: true, warn })).toBe(false);
+    expect(warnUnknownIpOnce({ now: T + 61 * 60_000, production: true, warn })).toBe(true);
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0]).toMatch(/TRUSTED_IP_HEADER/);
+    expect(msgs[0]).not.toMatch(/[0-9]/); // sin celulares ni IP
+  });
+  it("fuera de producción no avisa", () => {
+    resetUnknownIpWarning();
+    const warn = () => { throw new Error("no debe llamarse"); };
+    expect(warnUnknownIpOnce({ now: 1, production: false, warn })).toBe(false);
   });
 });

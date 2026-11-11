@@ -41,3 +41,30 @@ export function getClientIp(headers: HeadersLike, trustedHeader: string): string
   const ip = stripPort(last);
   return isIP(ip) ? ip.toLowerCase() : UNKNOWN_IP;
 }
+
+// ---- Aviso de configuración (producción) ----
+const WARN_INTERVAL_MS = 60 * 60 * 1000;
+let lastWarnAt = -Infinity;
+
+/**
+ * En PRODUCCIÓN, si llegó una petición con IP "unknown" (TRUSTED_IP_HEADER ausente o mal configurado), emite como
+ * máximo UN console.warn por hora, sin datos de usuario. Devuelve true si avisó. Fuera de producción no hace nada.
+ */
+export function warnUnknownIpOnce(
+  opts: { now?: number; production?: boolean; warn?: (msg: string) => void } = {}
+): boolean {
+  const production = opts.production ?? process.env.NODE_ENV === "production";
+  if (!production) return false;
+  const now = opts.now ?? Date.now();
+  if (now - lastWarnAt < WARN_INTERVAL_MS) return false;
+  lastWarnAt = now;
+  (opts.warn ?? console.warn)(
+    "[auth] La IP del cliente llegó como \"unknown\": revisa TRUSTED_IP_HEADER y el proxy (límites por IP degradados)."
+  );
+  return true;
+}
+
+/** Solo para pruebas. */
+export function resetUnknownIpWarning(): void {
+  lastWarnAt = -Infinity;
+}

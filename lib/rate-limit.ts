@@ -8,7 +8,8 @@
 //   acct:<h(cuenta)>            25 fallos / 1 h      → bloquea el contador de cuenta (lo llenan otras IPs).
 //   iplogin:<h(ip)>             30 fallos / 10 min   → bloquea esa IP para login.
 //   ipreg:<h(ip)>                5 registros / 1 h   → bloquea esa IP para registrar (hasta que acabe la hora).
-//   iplogin_u / ipreg_u: cubo compartido de la IP "unknown" (header ausente o inválido), MÁS estricto.
+//   iplogin_u / ipreg_u: cubo compartido de la IP "unknown" (header ausente o inválido): 100 fallos / 10 min y
+//   10 registros / h (constantes UNKNOWN_IP_*). Compartido por todos: holgado a propósito (ver las constantes).
 //
 // Progresión del bloqueo: 5 min → 15 min → 60 min (máximo 1 h). `strikes` sube solo si el umbral se
 // vuelve a alcanzar sin 24 h de calma; tras 24 h sin actividad vuelve a 0.
@@ -30,13 +31,23 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
+/**
+ * IP "unknown" (TRUSTED_IP_HEADER ausente, inválido o mal configurado): es UN cubo COMPARTIDO por todos los
+ * usuarios. Por eso es holgado: si el header queda mal en el primer despliegue, unos pocos PIN equivocados NO
+ * deben bloquear a todo el mundo. Los límites por cuenta y por (cuenta, IP) siguen protegiendo cada cuenta.
+ */
+export const UNKNOWN_IP_LOGIN_MAX_FAILS = 100;
+export const UNKNOWN_IP_LOGIN_WINDOW_MS = 10 * MIN;
+/** Registros por hora del cubo "unknown" (compartido): holgado por la misma razón. */
+export const UNKNOWN_IP_REGISTER_MAX = 10;
+
 export const LIMITS = {
   acctip: { max: 5, windowMs: 15 * MIN },
   acct: { max: 25, windowMs: HOUR },
   iplogin: { max: 30, windowMs: 10 * MIN },
-  iplogin_u: { max: 10, windowMs: 10 * MIN },
+  iplogin_u: { max: UNKNOWN_IP_LOGIN_MAX_FAILS, windowMs: UNKNOWN_IP_LOGIN_WINDOW_MS },
   ipreg: { max: 5, windowMs: HOUR, fixedLockMs: HOUR },
-  ipreg_u: { max: 3, windowMs: HOUR, fixedLockMs: HOUR },
+  ipreg_u: { max: UNKNOWN_IP_REGISTER_MAX, windowMs: HOUR, fixedLockMs: HOUR },
 } as const satisfies Record<string, LimitCfg>;
 
 export type LimitKind = keyof typeof LIMITS;

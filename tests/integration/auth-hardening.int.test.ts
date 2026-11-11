@@ -214,12 +214,26 @@ describe("bloqueo y Retry-After reales", () => {
     expect(await prisma.rateLimit.count({ where: { key: { startsWith: "acctip:" } } })).toBe(1);
   });
 
-  it("la IP 'unknown' (sin header) usa límites más estrictos y queda anotada en AuthEvent", async () => {
+  it("la IP 'unknown' (sin header) es un cubo compartido holgado (100 fallos) y queda anotada en AuthEvent", async () => {
     const max = LIMITS.iplogin_u.max;
-    let last = 0;
-    for (let i = 0; i < max; i++) last = (await login(newPhone(), "000099", null)).status; // 10 celulares distintos
-    expect(last).toBe(429); // 10 fallos desde "unknown" bastan; una IP conocida necesita 30
+    expect(max).toBe(100);
+    // 3 tenderos distintos se equivocan de PIN desde "unknown": NADIE queda bloqueado
+    for (let i = 0; i < 3; i++) expect((await login(newPhone(), "000099", null)).status).toBe(401);
+    // con el cubo en el límite, el siguiente fallo lo bloquea (se pre-carga la fila para no hacer 100 bcrypt)
+    await prisma.rateLimit.upsert({
+      where: { key: "iplogin_u:unknown" },
+      create: { key: "iplogin_u:unknown", fails: max - 1, windowStart: new Date() },
+      update: { fails: max - 1, windowStart: new Date() },
+    });
+    expect((await login(newPhone(), "000099", null)).status).toBe(429);
     const ev = await prisma.authEvent.findFirstOrThrow({ where: { type: "LOGIN_FAIL" } });
+    expect((ev.meta as Record<string, unknown>).ipUnknown).toBe(true);
+  });
+
+  it("un login correcto desde 'unknown' también queda marcado ipUnknown", async () => {
+    const u = await mkUser();
+    expect((await login(u.phone, u.pin, null)).status).toBe(200);
+    const ev = await prisma.authEvent.findFirstOrThrow({ where: { type: "LOGIN_OK" } });
     expect((ev.meta as Record<string, unknown>).ipUnknown).toBe(true);
   });
 
@@ -354,6 +368,16 @@ describe("registro", () => {
     expect(await prisma.store.count({ where: { phone } })).toBe(1);
     const loser = a.status === 409 ? a : b;
     expect((await loser.json()).code).toBe("PHONE_TAKEN");
+  });
+
+  it("los errores de VALIDACIÓN (PIN trivial, formato, celular) NO consumen el cupo de 5 registros/hora", async () => {
+    const ip = "203.0.113.60";
+    for (let i = 0; i < 6; i++) expect((await register(regBody(newPhone(), "1234"), ip)).status).toBe(400); // PIN trivial
+    for (let i = 0; i < 3; i++) expect((await register(regBody(newPhone(), "12"), ip)).status).toBe(400); // formato
+    expect((await register(regBody("123", PIN), ip)).status).toBe(400); // celular inválido
+    expect(await prisma.rateLimit.count({ where: { key: { startsWith: "ipreg" } } })).toBe(0);
+    for (let i = 0; i < 5; i++) expect((await register(regBody(newPhone()), ip)).status).toBe(200); // los 5 siguen disponibles
+    expect((await register(regBody(newPhone()), ip)).status).toBe(429);
   });
 
   it("registro secuencial con celular repetido → 409", async () => {
