@@ -25,10 +25,17 @@ const files = findRouteFiles(path.join(ROOT, "app/api")).map(rel).sort();
 describe("cobertura: todos los route handlers pasan por route()", () => {
   it("encuentra las rutas existentes (la prueba no puede quedar vacía)", () => {
     expect(files).toEqual([
+      "app/api/abonos/[id]/anular/route.ts",
+      "app/api/abonos/route.ts",
       "app/api/auth/expired/route.ts",
       "app/api/auth/login/route.ts",
       "app/api/auth/logout/route.ts",
       "app/api/auth/register/route.ts",
+      "app/api/clientes/[id]/movimientos/route.ts",
+      "app/api/clientes/[id]/route.ts",
+      "app/api/clientes/route.ts",
+      "app/api/fiados/[id]/anular/route.ts",
+      "app/api/fiados/route.ts",
     ]);
   });
 
