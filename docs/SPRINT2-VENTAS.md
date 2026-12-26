@@ -225,6 +225,11 @@ Queda para Sprint 3: categorías, fotos, conteos y ajustes, mínimos, proveedore
 | dos líneas de 0,335 × 1.500 | 502,5 cada una | 503 + 503 = **1.006** (no 1.005) |
 | 0,001 × 100 | 0,1 | rechazado (subtotal 0) |
 
+**Redondeo del efectivo (decidido)**: si la venta se paga **100 % en efectivo**, el total se redondea al múltiplo de $50
+más cercano (25 sube). La diferencia se guarda en `Sale.roundingAmount` (de −25 a +25), así las líneas quedan exactas:
+`total = Σ subtotales − discountAmount + roundingAmount`. Ejemplos: 1.399 → 1.400 (+1); 1.420 → 1.400 (−20);
+1.425 → 1.450 (+25). Si redondear diera 0, no se redondea. Con transferencia o fiado no se redondea.
+
 Las cinco filas son pruebas unitarias. Además un CHECK `subtotal = round(quantity * "unitPrice", 0)`.
 
 **Deuda explícita para Sprint 3**: venta por valor sobre un producto ("2.000 de azúcar"). Mientras tanto se registra como
@@ -547,7 +552,7 @@ Dos migraciones, porque un valor de enum añadido no puede usarse hasta que su t
 
 1. `sprint2_ventas_enums`: `ALTER TYPE "PaymentType" ADD VALUE 'TRANSFER'` y `'MIXED'`; `CREATE TYPE "ProductUnit"`.
 2. `sprint2_ventas`:
-   - `Sale`: tres montos, `transferMethod`, `discountAmount`; relleno (§2a); CHECK nuevos.
+   - `Sale`: tres montos, `transferMethod`, `discountAmount`, `roundingAmount` (§2e); relleno (§2a); CHECK nuevos.
    - `Sale`: `occurredAtDevice`, `dateNeedsReview` (§2j).
    - `SaleItem`: `productName`, `unit`, `listPrice`, `subtotal` (`NOT NULL`; la tabla debe estar vacía, se comprueba antes).
    - `Product`: `iconKey` (texto, opcional; el dibujo), `unit` (por defecto `UNIDAD`), `trackStock` (por defecto `false`) y `trackStockSince` (la migración
@@ -649,7 +654,7 @@ y `build` en verde; al cerrar cada paso, `test:integration` completa. Sin push.
 
 ### Paso 1 — Esquema, criterio de fiado y `/hoy`
 Dos commits.
-- **1a**: las dos migraciones y `down.sql` (montos, `trackStock` y `trackStockSince`, `iconKey`, costo nullable,
+- **1a**: las dos migraciones y `down.sql` (montos, `roundingAmount`, `trackStock` y `trackStockSince`, `iconKey`, costo nullable,
   autor y motivo en `StockEntry`, `occurredAtDevice`, `dateNeedsReview`);
   `criterioFiado` en `lib/ledger.ts`; `lib/fiados.ts` y `resumenDeHoy` lo usan; `registerFiado` escribe `creditAmount`;
   `POST /api/abonos` recibe y guarda `method` (sin migración); `stock.void` (solo OWNER) en la matriz y en

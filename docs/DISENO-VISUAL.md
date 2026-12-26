@@ -147,7 +147,7 @@ Se puede tocar **Listo** sin decir con cuánto pagó. El cambio **no se guarda**
 "Faltan $X"; la venta ya quedó anotada.
 
 Desglose: el mayor primero entre 100.000, 50.000, 20.000, 10.000, 5.000, 2.000 (billetes) y 1.000, 500, 200, 100, 50
-(monedas). Lo que sobre por debajo de $50 se muestra como "y $X sueltos" (ver V4).
+(monedas). El total en efectivo ya llega redondeado a $50. Si aun así sobra algo (se escribió un valor raro en "Otro"), se muestra como "y $X sueltos".
 
 Billetes y monedas son **formas propias** (rectángulo recortado y círculo) con el valor escrito; no imitan los reales.
 
@@ -227,11 +227,11 @@ la clave en `Product.iconKey` (texto, opcional). Una clave desconocida muestra e
 
 | # | Choque | Cómo queda |
 |---|---|---|
-| V1 | La dirección es de toda la app, pero D3 dice "sin cambio visual" en `/hoy`, y `/hoy`, `/fiados` e inicio de sesión son hoy tarjetas redondeadas. | El Sprint 2 la aplica a la venta, el historial, el detalle, el abono y la barra. **Pregunta Q1.** |
+| V1 | La dirección es de toda la app, pero D3 dice "sin cambio visual" en `/hoy`, y `/hoy`, `/fiados` e inicio de sesión son hoy tarjetas redondeadas. | El Sprint 2 la aplica a la venta, el historial, el detalle, el abono y la barra. **Decidido (Q1)**: lo demás, después. |
 | V2 | La barra, los botones y el foco son comunes: restilizarlos cambia también las pantallas viejas. | Estilos nuevos en componentes nuevos; solo la barra y el foco cambian en todas. |
 | V3 | El catálogo de dibujos necesita un campo que no existe. | `Product.iconKey` entra en la migración del paso 1. |
-| V4 | Las ventas por peso pueden dar $1.399, que no se puede devolver exacto en monedas. | Se muestra el sobrante como "sueltos". **Pregunta Q2.** |
+| V4 | Las ventas por peso pueden dar $1.399, que no se puede devolver exacto en monedas. | **Decidido (Q2)**: se redondea a $50 el total en efectivo. |
 | V5 | `clip-path` oculta el foco. | Resuelto en §4. |
 
-- **Q1**: ¿rediseñamos también `/hoy`, `/fiados` e inicio de sesión, y cuándo? Si no respondes: después del Sprint 2.
-- **Q2**: ¿quieres redondear a $50 el total en efectivo? Cambiaría lo que se cobra. Si no respondes: no se redondea.
+- **Q1. Decidido: sí.** `/hoy`, `/fiados` e inicio de sesión también se rediseñan, después del Sprint 2.
+- **Q2. Decidido: sí.** El total en efectivo se redondea a $50 (regla en `SPRINT2-VENTAS.md` §2e).
