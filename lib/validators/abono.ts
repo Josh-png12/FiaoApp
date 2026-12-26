@@ -8,6 +8,10 @@ export const abonoSchema = z.object({
   amount: amountField,
   note: noteField,
   clientId: clientIdField,
+  /** Medio del abono. Si no viene, efectivo. */
+  method: z
+    .enum(["CASH", "NEQUI", "DAVIPLATA", "TRANSFER"], { errorMap: () => ({ message: "Elige cómo te pagó" }) })
+    .default("CASH"),
 });
 
 export type AbonoInput = z.output<typeof abonoSchema>;

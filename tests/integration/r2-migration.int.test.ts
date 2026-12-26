@@ -5,7 +5,7 @@
 // y comprueba datos, estructura (columnas, restricciones, índices, enums) y el relleno de códigos.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "./helpers";
-import { createHarness, ddl, splitSql, sqlOf, structure } from "./migration-harness";
+import { allMigrations, createHarness, ddl, splitSql, sqlOf, structure } from "./migration-harness";
 import { withColdRetry } from "./cold";
 
 const SCHEMA = "mig_r2";
@@ -190,30 +190,28 @@ describe("R2: up sobre datos existentes", () => {
   );
 
   it(
-    "estructura tras el up == estructura real de la BD de pruebas migrada con `migrate deploy` (public)",
+    "todas las migraciones en orden == estructura real de la BD de pruebas migrada con `migrate deploy` (public)",
     async () => {
       structureR2 = await inSchema((tx) => structure(tx, SCHEMA));
-      const real = await withColdRetry(() => structure(prisma, "public"));
-      // Guardia contra una igualdad vacía: la estructura debe traer tablas, restricciones e índices reales.
-      expect(structureR2.columns.length).toBeGreaterThan(100);
-      expect(structureR2.constraints.length).toBeGreaterThan(60);
-      expect(structureR2.indexes.length).toBeGreaterThan(40);
-      expect(structureR2.enums.some((e) => e.startsWith("AuthEventType "))).toBe(true);
-      expect(structureR2.enums.length).toBeGreaterThanOrEqual(4);
-      // public ya trae también migraciones POSTERIORES a R2 (Sprint 1: voidReason y sus CHECK): esta prueba solo compara hasta R2.
-      const upToR2 = (st: typeof real): typeof real => ({
-        ...st,
-        columns: st.columns.filter((x) => !/voidReason/.test(x)),
-        constraints: st.constraints.filter((x) => !/void_reason/.test(x)),
-        indexes: st.indexes.filter((x) => !/void_reason/.test(x)),
-      });
-      expect(withoutValidated(structureR2)).toEqual(withoutValidated(upToR2(real)));
+      const full = createHarness("mig_full");
+      await full.create();
+      try {
+        for (const d of allMigrations()) await full.run(sqlOf(d));
+        const built = await full.structure();
+        const real = await withColdRetry(() => structure(prisma, "public"));
+        // Guardia contra una igualdad vacía: la estructura debe traer tablas, restricciones e índices reales.
+        expect(built.columns.length).toBeGreaterThan(100);
+        expect(built.constraints.length).toBeGreaterThan(60);
+        expect(built.indexes.length).toBeGreaterThan(40);
+        expect(built.enums.some((e) => e.startsWith("AuthEventType "))).toBe(true);
+        expect(withoutValidated(built)).toEqual(withoutValidated(real));
+      } finally {
+        await full.drop();
+      }
     },
     TIMEOUT
   );
-});
 
-describe("R2: down y up de nuevo", () => {
   it(
     "down deja EXACTAMENTE la estructura anterior (R1) y conserva los datos y la autoría (userId)",
     async () => {

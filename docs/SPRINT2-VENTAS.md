@@ -1,6 +1,6 @@
 # Sprint 2 — Ventas (diseño para aprobación)
 
-Estado: **decisiones aprobadas, listo para implementar**. No hay código, migraciones ni cambios de schema todavía.
+Estado: **decisiones aprobadas; paso 1 en curso**. Las migraciones del paso 1 todavía no están aplicadas en desarrollo.
 Base del diseño: `chore/tests-estables` (`11b5207`).
 
 La numeración de sprints de este documento (3 = catálogo, 4 = cifras, 6 = offline) sigue el plan externo al repo.
@@ -141,9 +141,10 @@ saldo = SUM(Sale.creditAmount  WHERE voidedAt IS NULL)
 - **Una sola función (D3)**, en `lib/ledger.ts`, pura y sin Prisma. Devuelve el criterio para un alias de tabla escrito en el
   código (nunca un dato del usuario):
   ```ts
-  criterioFiado("s") // → { monto: 's."creditAmount"', condicion: 's."creditAmount" > 0' }
+  criterioFiado() // → { monto: 'v."creditAmount"', condicion: 'v."creditAmount" > 0' }
   ```
-  Las cinco consultas de §1.2 de `lib/fiados.ts` y las nuevas de `/hoy` se arman con ella. "Anulada" sigue filtrándose aparte,
+  Devuelve SQL estático (la consulta nombra `"Sale"` como `v`). Las cinco consultas de §1.2 de `lib/fiados.ts` y las
+  nuevas de `/hoy` se arman con ella. "Anulada" sigue filtrándose aparte,
   porque el historial muestra las anuladas. Ninguna otra parte del código decide qué es fiado.
 - `registerFiado` escribe además `creditAmount = total`.
 - En el historial del cliente, una venta mixta aparece como fiado por su parte fiada, con enlace al detalle de la venta.
@@ -215,7 +216,8 @@ Queda para Sprint 3: categorías, fotos, conteos y ajustes, mínimos, proveedore
 - Los gramos son solo entrada en pantalla: 250 g = 0,500 lb = 0,250 kg. No hay unidad "gramo": su precio en pesos enteros
   sería demasiado grueso.
 - **Redondeo**: `subtotal = round(cantidad × precio, 0)` mitad hacia arriba (`Decimal.ROUND_HALF_UP`, explícito), por línea.
-  `total = Σ subtotales − descuento`. Nunca se redondea dos veces.
+  `total = Σ subtotales − descuento` (en efectivo se resta además el redondeo de abajo). Cada subtotal se redondea una
+  sola vez.
 
 | Cantidad × precio | Exacto | Subtotal |
 |---|---|---|
@@ -225,12 +227,26 @@ Queda para Sprint 3: categorías, fotos, conteos y ajustes, mínimos, proveedore
 | dos líneas de 0,335 × 1.500 | 502,5 cada una | 503 + 503 = **1.006** (no 1.005) |
 | 0,001 × 100 | 0,1 | rechazado (subtotal 0) |
 
-**Redondeo del efectivo (decidido)**: si la venta se paga **100 % en efectivo**, el total se redondea al múltiplo de $50
-más cercano (25 sube). La diferencia se guarda en `Sale.roundingAmount` (de −25 a +25), así las líneas quedan exactas:
-`total = Σ subtotales − discountAmount + roundingAmount`. Ejemplos: 1.399 → 1.400 (+1); 1.420 → 1.400 (−20);
-1.425 → 1.450 (+25). Si redondear diera 0, no se redondea. Con transferencia o fiado no se redondea.
-
 Las cinco filas son pruebas unitarias. Además un CHECK `subtotal = round(quantity * "unitPrice", 0)`.
+
+**Redondeo del efectivo (decidido)**: solo en ventas pagadas **100 % en efectivo**, y **siempre hacia abajo** al múltiplo
+de $50. Nunca hacia arriba: el consumidor no paga más del precio anunciado (Circular 0007 de 2017 de la SIC, numeral
+2.3.2, vueltas correctas).
+
+| Antes de redondear | Se cobra | `roundingAmount` |
+|---|---|---|
+| 1.399 | 1.350 | 49 |
+| 1.350 | 1.350 | 0 |
+| 49 (daría $0) | 49 | 0 |
+| 1.399 con una parte fiada o por transferencia | 1.399 | 0 |
+
+- `Sale.roundingAmount` guarda **lo descontado**: entero de 0 a 49, y 0 si hay transferencia o fiado. Las líneas quedan
+  exactas: `total = Σ subtotales − discountAmount − roundingAmount`. La BD rechaza negativos, centavos, 50 o más y todo
+  redondeo en una venta que no sea 100 % efectivo. Las ventas existentes quedan en 0.
+- **No es un descuento del dueño** (no usa `discountAmount` ni su permiso): lo calcula el servidor
+  (`redondeoEfectivo` en `lib/money.ts`), así que el EMPLOYEE también cobra con redondeo.
+- En venta mixta **no se redondea el total**. Si el cambio no es múltiplo de $50, la pantalla lo muestra **hacia
+  arriba**, a favor del cliente. El cambio no se guarda.
 
 **Deuda explícita para Sprint 3**: venta por valor sobre un producto ("2.000 de azúcar"). Mientras tanto se registra como
 venta libre, que no descuenta stock.
@@ -297,7 +313,8 @@ El historial, el dinero y el fiado de esas ventas no cambian: `trackStockSince` 
   total ≤ `MAX_AMOUNT` (D15). Sin tope porcentual; la pantalla pide confirmar
   si se rebaja más del 30 %. Se permite subir el precio. No hay descuento en venta libre.
 - `totalCost` = Σ costo × cantidad **solo si todas las líneas tienen costo**; si no, `null`. No se muestra una ganancia parcial.
-- **Vuelto**: en efectivo se **guarda primero** y el cambio se calcula después (`DISENO-VISUAL.md` §6). **No se guarda**. `cashAmount` es lo que quedó pagando la venta, no el billete recibido.
+- **Vuelto**: en efectivo se **guarda primero** y el cambio se calcula después (`DISENO-VISUAL.md` §6). Si no es
+  múltiplo de $50 se muestra hacia arriba, a favor del cliente. **No se guarda**. `cashAmount` es lo que quedó pagando la venta, no el billete recibido.
 
 ### h) Anulación — Decidido: D11
 
@@ -406,7 +423,9 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
   "occurredAt": "2026-12-26T10:15:00-05:00"
 }
 ```
-- Con `items`, `amount` es el total que vio el usuario y debe coincidir con el calculado. Sin `items`, `amount` es el total.
+- `amount` es el valor **antes** del redondeo del efectivo (`Σ subtotales − descuento`) y `cash + transfer + credit`
+  suman `amount`. Con `items` debe coincidir con el calculado. Si la venta es 100 % efectivo, el servidor redondea y
+  guarda `cashAmount = total`; la respuesta trae el `total` cobrado y `roundingAmount`.
 - `occurredAt` es opcional y nunca causa rechazo (§2j).
 - `cash`, `transfer`, `credit` y `discount` ausentes o `"0"` valen 0; si son mayores que 0 pasan por `parseAmount()`.
 - `listPrice` es el precio del producto que mostró la pantalla; `unitPrice`, el que se cobra.
@@ -649,7 +668,7 @@ comentario de "provisionales" en `lib/money.ts`.
 
 ## 3. Plan de implementación
 
-Orden estricto 1 → 5, en la rama `feat/sprint2-ventas` (desde la de este diseño). En cada commit: `typecheck`, `lint`, `test`
+Orden estricto 1 → 6, en la rama `feat/sprint2-ventas` (desde la de este diseño). En cada commit: `typecheck`, `lint`, `test`
 y `build` en verde; al cerrar cada paso, `test:integration` completa. Sin push.
 
 ### Paso 1 — Esquema, criterio de fiado y `/hoy`
@@ -721,6 +740,12 @@ Estados vacío, carga y error; recorrido completo por API; guion de prueba manua
   cifras y en stock; guion ejecutado.
 - **Pruebas**: ese recorrido como prueba de integración.
 - **Prompt**: «Implementa el paso 5 de docs/SPRINT2-VENTAS.md y anota lo que no se pudo verificar.»
+
+### Paso 6 — Rediseño visual de las pantallas de Sprint 1
+El **último** del Sprint 2, antes del piloto. `/hoy`, `/fiados`, inicio de sesión y registro con `DISENO-VISUAL.md`.
+**Solo visual**: sin cambios de datos, permisos, rutas ni textos de dominio.
+- **Acepta si**: las pruebas pasan sin tocarlas y lo revisas tú en un celular.
+- **Prompt**: «Implementa el paso 6 de docs/SPRINT2-VENTAS.md. Solo visual.»
 
 ---
 

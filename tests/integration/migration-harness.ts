@@ -33,6 +33,10 @@ const MIG_DIR = path.resolve(process.cwd(), "prisma/migrations");
 export const sqlOf = (dir: string, file = "migration.sql") =>
   fs.readFileSync(path.join(MIG_DIR, dir, file), "utf8");
 
+/** Carpetas de migraciones en orden de aplicación. */
+export const allMigrations = () =>
+  fs.readdirSync(MIG_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+
 /** Parte un script en sentencias respetando comentarios, comillas simples y bloques $$ ... $$. */
 export function splitSql(sql: string): string[] {
   const out: string[] = [];

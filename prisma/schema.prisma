@@ -90,6 +90,7 @@ model User {
   paymentsCreated    Payment[]     @relation("PaymentCreatedBy")
   paymentsVoided     Payment[]     @relation("PaymentVoidedBy")
   stockEntriesVoided StockEntry[]  @relation("StockEntryVoidedBy")
+  stockEntriesCreated StockEntry[] @relation("StockEntryCreatedBy")
   cashClosings       CashClosing[]
 
   @@unique([id, storeId])
@@ -178,7 +179,7 @@ model Category {
   storeId          String
   store            Store     @relation(fields: [storeId], references: [id])
   name             String // "Abarrotes", "Bebidas", "Aseo"...
-  defaultMarginPct Decimal?  @db.Decimal(5, 2) // fallback cuando no se conoce el costo
+  defaultMarginPct Decimal?  @db.Decimal(5, 2) // SIN USO (deuda): sin costo no se estima ganancia
   products         Product[]
 
   @@unique([id, storeId])
@@ -194,10 +195,15 @@ model Product {
   category   Category? @relation(fields: [categoryId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
   name       String
   photoUrl   String?
-  salePrice  Decimal   @db.Decimal(12, 2)
-  unitCost   Decimal?  @db.Decimal(12, 2) // costo actual (última entrada); null = usar margen de categoría
-  stock      Decimal   @default(0) @db.Decimal(12, 3) // Decimal: permite vender por libras/fracciones
+  iconKey    String? // clave del dibujo (docs/DISENO-VISUAL.md); null o desconocida = empaque genérico
+  unit       ProductUnit @default(UNIDAD)
+  salePrice  Decimal   @db.Decimal(12, 2) // CHECK > 0
+  unitCost   Decimal?  @db.Decimal(12, 2) // costo actual (última entrada con costo); null = "sin costo", nunca 0
+  stock      Decimal   @default(0) @db.Decimal(12, 3) // SIN USO (deuda): el stock se deriva de movimientos
   minStock   Decimal?  @db.Decimal(12, 3) // alerta de reposición manual
+  // Inventario: stock = entradas no anuladas - vendido (ventas no anuladas con soldAt >= trackStockSince).
+  trackStock      Boolean   @default(false)
+  trackStockSince DateTime? // CHECK: trackStock = (trackStockSince IS NOT NULL)
   isActive   Boolean   @default(true)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -222,8 +228,12 @@ model StockEntry {
   supplierId     String?
   supplier       Supplier? @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
   quantity       Decimal   @db.Decimal(12, 3)
-  totalCost      Decimal   @db.Decimal(12, 2)
-  unitCost       Decimal   @db.Decimal(12, 4) // totalCost / quantity, calculado al crear
+  totalCost      Decimal?  @db.Decimal(12, 2) // null = sin costo (CHECK: va junto con unitCost)
+  unitCost       Decimal?  @db.Decimal(12, 4) // totalCost / quantity, calculado al crear
+  // Quién la registró. CHECK (NOT VALID si hay histórico sin autor) lo exige en filas nuevas.
+  createdByUserId String?
+  createdBy       User?     @relation("StockEntryCreatedBy", fields: [createdByUserId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
+  voidReason      String? // obligatorio (3–200) junto con voidedAt y voidedByUserId
   enteredAt      DateTime  @default(now())
   voidedAt       DateTime?
   voidedByUserId String?
@@ -252,6 +262,16 @@ model Sale {
   // total y costo se guardan desnormalizados para reportes rápidos,
   // pero siempre reconstruibles desde items (o venta libre sin items).
   total           Decimal     @db.Decimal(12, 2) // CHECK total > 0 (migración r1)
+  // Cómo se pagó. CHECK: cash + transfer + credit = total. El fiado es creditAmount (lib/ledger.ts), no paymentType.
+  cashAmount      Decimal     @default(0) @db.Decimal(12, 2)
+  transferAmount  Decimal     @default(0) @db.Decimal(12, 2)
+  creditAmount    Decimal     @default(0) @db.Decimal(12, 2)
+  transferMethod  PayMethod? // NEQUI | DAVIPLATA | TRANSFER, solo si transferAmount > 0
+  discountAmount  Decimal     @default(0) @db.Decimal(12, 2)
+  roundingAmount  Decimal     @default(0) @db.Decimal(12, 2) // descontado al redondear el efectivo hacia abajo a $50: 0–49
+  // Fecha declarada por el dispositivo (offline). soldAt es la fecha efectiva; nunca se rechaza por fecha.
+  occurredAtDevice DateTime?
+  dateNeedsReview  Boolean    @default(false)
   totalCost       Decimal?    @db.Decimal(12, 2) // null en venta libre sin producto (MVP)
   note            String?
   soldAt          DateTime    @default(now()) // timestamp real, puede venir de offline
@@ -276,6 +296,14 @@ enum PaymentType {
   CREDIT // fiado
   NEQUI
   DAVIPLATA
+  TRANSFER // transferencia bancaria
+  MIXED // dos o más medios
+}
+
+enum ProductUnit {
+  UNIDAD
+  LIBRA // 500 g
+  KILO
 }
 
 model SaleItem {
@@ -286,8 +314,13 @@ model SaleItem {
   sale      Sale     @relation(fields: [saleId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
   productId String
   product   Product  @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
+  // Foto del producto al vender: editarlo después no cambia ventas pasadas.
+  productName String
+  unit        ProductUnit
   quantity  Decimal  @db.Decimal(12, 3) // CHECK quantity > 0 (migración r1)
+  listPrice Decimal  @db.Decimal(12, 2) // precio de lista (original)
   unitPrice Decimal  @db.Decimal(12, 2) // precio CONGELADO al vender
+  subtotal  Decimal  @db.Decimal(12, 2) // CHECK = round(quantity * unitPrice)
   unitCost  Decimal? @db.Decimal(12, 4) // costo CONGELADO al vender (clave para ganancia histórica)
 
   @@index([storeId, saleId])

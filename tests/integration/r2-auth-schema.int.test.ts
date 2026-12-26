@@ -3,7 +3,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { storeDb, RelatedEntityError } from "@/lib/db";
 import { generateStoreCode } from "@/lib/store-code";
-import { prisma, rejection, resetDb, seedTwoStores, type Seed } from "./helpers";
+import { prisma, rejection, resetDb, seedTwoStores, type Seed, montos } from "./helpers";
 
 let A: Seed;
 let B: Seed;
@@ -149,7 +149,7 @@ describe("User: owner, empleado y username", () => {
 
 describe("autoría (createdByUserId) y anulación (voidedByUserId)", () => {
   const sale = (extra: object = {}) =>
-    prisma.sale.create({ data: { storeId: A.storeId, paymentType: "CASH", total: "1000", ...extra } });
+    prisma.sale.create({ data: { storeId: A.storeId, ...montos("CASH", "1000"), ...extra } });
   const payment = (extra: object = {}) =>
     prisma.payment.create({ data: { storeId: A.storeId, customerId: A.customerId, amount: "1000", ...extra } });
 
@@ -169,17 +169,17 @@ describe("autoría (createdByUserId) y anulación (voidedByUserId)", () => {
   });
 
   it.each([
-    ["Sale", "Sale_void_pair_chk", () => prisma.sale.create({ data: { storeId: A.storeId, createdByUserId: A.userId, paymentType: "CASH", total: "1000", voidedAt: new Date() } })],
+    ["Sale", "Sale_void_pair_chk", () => prisma.sale.create({ data: { storeId: A.storeId, createdByUserId: A.userId, ...montos("CASH", "1000"), voidedAt: new Date() } })],
     ["Payment", "Payment_void_pair_chk", () => prisma.payment.create({ data: { storeId: A.storeId, createdByUserId: A.userId, customerId: A.customerId, amount: "1000", voidedAt: new Date() } })],
-    ["StockEntry", "StockEntry_void_pair_chk", () => prisma.stockEntry.create({ data: { storeId: A.storeId, productId: A.productId, quantity: "1", totalCost: "1", unitCost: "1", voidedAt: new Date() } })],
+    ["StockEntry", "StockEntry_void_pair_chk", () => prisma.stockEntry.create({ data: { storeId: A.storeId, createdByUserId: A.userId, productId: A.productId, quantity: "1", totalCost: "1", unitCost: "1", voidedAt: new Date() } })],
   ])("%s: voidedAt sin voidedByUserId se rechaza", async (_n, name, op) => {
     expect((await rejection(op())).message).toMatch(check(name));
   });
 
   it.each([
-    ["Sale", "Sale_void_pair_chk", () => prisma.sale.create({ data: { storeId: A.storeId, createdByUserId: A.userId, paymentType: "CASH", total: "1000", voidedByUserId: A.userId } })],
+    ["Sale", "Sale_void_pair_chk", () => prisma.sale.create({ data: { storeId: A.storeId, createdByUserId: A.userId, ...montos("CASH", "1000"), voidedByUserId: A.userId } })],
     ["Payment", "Payment_void_pair_chk", () => prisma.payment.create({ data: { storeId: A.storeId, createdByUserId: A.userId, customerId: A.customerId, amount: "1000", voidedByUserId: A.userId } })],
-    ["StockEntry", "StockEntry_void_pair_chk", () => prisma.stockEntry.create({ data: { storeId: A.storeId, productId: A.productId, quantity: "1", totalCost: "1", unitCost: "1", voidedByUserId: A.userId } })],
+    ["StockEntry", "StockEntry_void_pair_chk", () => prisma.stockEntry.create({ data: { storeId: A.storeId, createdByUserId: A.userId, productId: A.productId, quantity: "1", totalCost: "1", unitCost: "1", voidedByUserId: A.userId } })],
   ])("%s: voidedByUserId sin voidedAt se rechaza", async (_n, name, op) => {
     expect((await rejection(op())).message).toMatch(check(name));
   });

@@ -149,3 +149,14 @@ describe("cliente", () => {
     expect(() => validate(customerPatchSchema, { archived: "si" })).toThrow(HttpError);
   });
 });
+
+describe("abono: medio de pago", () => {
+  const base = { customerId: "c1", amount: "1000", clientId: UUID };
+  it("sin medio es efectivo; acepta los canales de transferencia", () => {
+    expect(validate(abonoSchema, base).method).toBe("CASH");
+    for (const method of ["CASH", "NEQUI", "DAVIPLATA", "TRANSFER"]) expect(validate(abonoSchema, { ...base, method }).method).toBe(method);
+  });
+  it("rechaza OTHER y valores inventados con un mensaje en español", () => {
+    for (const method of ["OTHER", "bitcoin", 5]) expect(() => validate(abonoSchema, { ...base, method })).toThrow(/Elige cómo te pagó/);
+  });
+});

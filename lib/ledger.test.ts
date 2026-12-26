@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
-import { buildStatement, canAbonar, canVoidFiado, computeBalance, isDebtor, type LedgerMovement } from "./ledger";
+import { buildStatement, canAbonar, canVoidFiado, computeBalance, isDebtor, type LedgerMovement, criterioFiado } from "./ledger";
 
 const d = (s: string) => new Decimal(s);
 let n = 0;
@@ -125,5 +125,11 @@ describe("reglas de negocio", () => {
     expect(canVoidFiado(d("12000"), d("10000"))).toBe(true);
     expect(canVoidFiado(d("9999"), d("10000"))).toBe(false); // ya abonó más de lo que quedaría debiendo
     expect(canVoidFiado(d("0"), d("10000"))).toBe(false);
+  });
+});
+
+describe("criterioFiado: único criterio de qué es fiado", () => {
+  it("usa la parte fiada de la venta, no el tipo de pago ni el total", () => {
+    expect(criterioFiado()).toEqual({ monto: 'v."creditAmount"', condicion: 'v."creditAmount" > 0' });
   });
 });

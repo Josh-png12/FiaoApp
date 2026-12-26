@@ -147,7 +147,10 @@ Se puede tocar **Listo** sin decir con cuánto pagó. El cambio **no se guarda**
 "Faltan $X"; la venta ya quedó anotada.
 
 Desglose: el mayor primero entre 100.000, 50.000, 20.000, 10.000, 5.000, 2.000 (billetes) y 1.000, 500, 200, 100, 50
-(monedas). El total en efectivo ya llega redondeado a $50. Si aun así sobra algo (se escribió un valor raro en "Otro"), se muestra como "y $X sueltos".
+(monedas). Una venta 100 % en efectivo ya llega redondeada a $50, **hacia abajo** (`SPRINT2-VENTAS.md` §2e). Si el
+cambio no es múltiplo de $50 (venta mixta, venta de menos de $50 o un valor raro en "Otro"), se muestra **hacia
+arriba** al siguiente múltiplo, a favor del cliente: con $1.399 en efectivo de una venta mixta y $2.000 recibidos,
+"Devuelve $650" (exacto serían $601).
 
 Billetes y monedas son **formas propias** (rectángulo recortado y círculo) con el valor escrito; no imitan los reales.
 
@@ -227,11 +230,12 @@ la clave en `Product.iconKey` (texto, opcional). Una clave desconocida muestra e
 
 | # | Choque | Cómo queda |
 |---|---|---|
-| V1 | La dirección es de toda la app, pero D3 dice "sin cambio visual" en `/hoy`, y `/hoy`, `/fiados` e inicio de sesión son hoy tarjetas redondeadas. | El Sprint 2 la aplica a la venta, el historial, el detalle, el abono y la barra. **Decidido (Q1)**: lo demás, después. |
+| V1 | La dirección es de toda la app, pero D3 dice "sin cambio visual" en `/hoy`, y `/hoy`, `/fiados` e inicio de sesión son hoy tarjetas redondeadas. | El Sprint 2 la aplica a la venta, el historial, el detalle, el abono y la barra. **Decidido (Q1)**: lo demás, en el último paso del Sprint 2. |
 | V2 | La barra, los botones y el foco son comunes: restilizarlos cambia también las pantallas viejas. | Estilos nuevos en componentes nuevos; solo la barra y el foco cambian en todas. |
 | V3 | El catálogo de dibujos necesita un campo que no existe. | `Product.iconKey` entra en la migración del paso 1. |
-| V4 | Las ventas por peso pueden dar $1.399, que no se puede devolver exacto en monedas. | **Decidido (Q2)**: se redondea a $50 el total en efectivo. |
+| V4 | Las ventas por peso pueden dar $1.399, que no se puede devolver exacto en monedas. | **Decidido (Q2)**: el total 100 % en efectivo se redondea a $50 hacia abajo. |
 | V5 | `clip-path` oculta el foco. | Resuelto en §4. |
 
-- **Q1. Decidido: sí.** `/hoy`, `/fiados` e inicio de sesión también se rediseñan, después del Sprint 2.
-- **Q2. Decidido: sí.** El total en efectivo se redondea a $50 (regla en `SPRINT2-VENTAS.md` §2e).
+- **Q1. Decidido: sí.** `/hoy`, `/fiados`, inicio de sesión y registro se rediseñan en el **último paso del Sprint 2**
+  (paso 6 de `SPRINT2-VENTAS.md`), antes del piloto y solo en lo visual.
+- **Q2. Decidido: sí.** El total 100 % en efectivo se redondea a $50, siempre hacia abajo (`SPRINT2-VENTAS.md` §2e).

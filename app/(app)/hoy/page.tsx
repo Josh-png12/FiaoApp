@@ -2,51 +2,21 @@
 // Responde en < 5 segundos: ¿cuánto vendí hoy? ¿cuánto me deben en total?
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
-import { storeDb } from "@/lib/db";
+import { resumenDeHoy } from "@/lib/hoy";
 import { formatCOP, money, ZERO } from "@/lib/money";
-import { bogotaDayRange, formatBogotaDate } from "@/lib/dates";
+import { formatBogotaDate } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function HoyPage() {
   const session = (await getSession())!; // layout ya validó
-  const db = storeDb(session.store.id);
-  const hoy = bogotaDayRange();
+  const resumen = await resumenDeHoy(session.store.id);
 
-  const [ventasHoy, fiadoHoy, fiadoTotal, abonosTotal, abonosHoy] =
-    await Promise.all([
-      // Vendido hoy en efectivo/Nequi/Daviplata (no fiado)
-      db.sale.aggregate({
-        _sum: { total: true },
-        where: { soldAt: hoy, voidedAt: null, paymentType: { not: "CREDIT" } },
-      }),
-      // Fiado entregado hoy
-      db.sale.aggregate({
-        _sum: { total: true },
-        where: { soldAt: hoy, voidedAt: null, paymentType: "CREDIT" },
-      }),
-      // Total histórico fiado (para saldo total)
-      db.sale.aggregate({
-        _sum: { total: true },
-        where: { voidedAt: null, paymentType: "CREDIT" },
-      }),
-      db.payment.aggregate({
-        _sum: { amount: true },
-        where: { voidedAt: null },
-      }),
-      db.payment.aggregate({
-        _sum: { amount: true },
-        where: { voidedAt: null, paidAt: hoy },
-      }),
-    ]);
-
-  const vendidoHoy = money(ventasHoy._sum?.total?.toString() ?? 0);
-  const fiadoDeHoy = money(fiadoHoy._sum?.total?.toString() ?? 0);
-  const cobradoHoy = money(abonosHoy._sum?.amount?.toString() ?? 0);
+  const vendidoHoy = money(resumen.vendido);
+  const fiadoDeHoy = money(resumen.fiado);
+  const cobradoHoy = money(resumen.abonado);
   // Saldo derivado de movimientos — nunca un campo cacheado (regla de dominio)
-  const meDeben = money(fiadoTotal._sum?.total?.toString() ?? 0).minus(
-    money(abonosTotal._sum?.amount?.toString() ?? 0)
-  );
+  const meDeben = money(resumen.meDeben);
 
   return (
     <main className="px-5 pt-6">

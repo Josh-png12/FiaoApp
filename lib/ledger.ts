@@ -12,6 +12,15 @@
 import Decimal from "decimal.js";
 import { money, ZERO } from "@/lib/money";
 
+/**
+ * ÚNICO criterio de "qué venta cuenta como fiado y por cuánto" (docs/SPRINT2-VENTAS.md, D3). Todo SQL que sume o
+ * liste fiado lo usa. Es SQL ESTÁTICO: la consulta debe nombrar "Sale" con el alias v.
+ * No mira anulaciones: cada consulta filtra "voidedAt" (el historial muestra las anuladas).
+ */
+export function criterioFiado(): { monto: string; condicion: string } {
+  return { monto: 'v."creditAmount"', condicion: 'v."creditAmount" > 0' };
+}
+
 export type MovementKind = "FIADO" | "ABONO";
 
 export interface LedgerMovement {

@@ -1,6 +1,6 @@
 // clientId (idempotencia del sync offline) es único POR TIENDA, no global.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { prisma, rejection, resetDb, seedTwoStores, type Seed } from "./helpers";
+import { prisma, rejection, resetDb, seedTwoStores, type Seed, montos } from "./helpers";
 
 let A: Seed;
 let B: Seed;
@@ -30,13 +30,13 @@ const creators: { name: string; make: (s: Seed, clientId: string) => PromiseLike
     name: "StockEntry",
     make: (s, clientId) =>
       prisma.stockEntry.create({
-        data: { storeId: s.storeId, productId: s.productId, quantity: "1", totalCost: "1", unitCost: "1", clientId },
+        data: { storeId: s.storeId, createdByUserId: s.userId, productId: s.productId, quantity: "1", totalCost: "1", unitCost: "1", clientId },
       }),
   },
   {
     name: "Sale",
     make: (s, clientId) =>
-      prisma.sale.create({ data: { storeId: s.storeId, createdByUserId: s.userId, paymentType: "CASH", total: "1000", clientId } }),
+      prisma.sale.create({ data: { storeId: s.storeId, createdByUserId: s.userId, ...montos("CASH", "1000"), clientId } }),
   },
   {
     name: "CashClosing",

@@ -196,11 +196,12 @@ export function storeDb(storeId: string) {
         assertScalarData(data);
         return translateFkError(() => prisma.stockEntry.create({ data: { ...data, storeId } }));
       },
-      void: (id: string, voidedByUserId: string) =>
+      /** Anular (append-only) con quién y por qué (3–200: lo exige el CHECK). */
+      void: (id: string, voidedByUserId: string, voidReason: string) =>
         translateFkError(() =>
           prisma.stockEntry.updateMany({
             where: { id, storeId, voidedAt: null },
-            data: { voidedAt: new Date(), voidedByUserId },
+            data: { voidedAt: new Date(), voidedByUserId, voidReason },
           })
         ),
     },

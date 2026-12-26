@@ -3,7 +3,8 @@
 //
 // Vive en lib/ porque usa Prisma crudo (transacciones y SQL agrupado que storeDb no ofrece). REGLAS:
 //   - TODA función recibe el storeId de la SESIÓN verificada y lo pone en el WHERE de cada consulta (también en SQL crudo).
-//   - Los fiados son Sale CREDIT sin items (venta libre) con customerId; los abonos son Payment contra el saldo general.
+//   - Qué es fiado lo decide criterioFiado() de lib/ledger.ts (creditAmount). "Le fío" crea una Sale CREDIT sin items;
+//     los abonos son Payment contra el saldo general.
 //   - Saldo = SUM(fiados no anulados) − SUM(abonos no anulados): siempre derivado; las reglas puras viven en lib/ledger.ts.
 //   - Validar saldo + escribir ocurre en UNA transacción que bloquea la fila del cliente (SELECT … FOR UPDATE):
 //     dos abonos que juntos superan el saldo → solo uno pasa; igual para anular fiado vs abonos y archivar vs fiado.
@@ -22,7 +23,7 @@
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { buildStatement, canAbonar, canVoidFiado, type LedgerMovement, type StatementRow } from "@/lib/ledger";
+import { buildStatement, canAbonar, canVoidFiado, criterioFiado, type LedgerMovement, type StatementRow } from "@/lib/ledger";
 import { money, moneyToString, ZERO } from "@/lib/money";
 
 export const TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 } as const;
@@ -59,8 +60,13 @@ export interface MovementDTO {
 }
 
 // ---------- SQL de saldo (siempre con storeId) ----------
+const FIADO = criterioFiado();
+const FIADO_POR_CLIENTE = `SELECT v."customerId", SUM(${FIADO.monto}) AS credit FROM "Sale" v
+  WHERE v."storeId" = $1 AND ${FIADO.condicion} AND v."voidedAt" IS NULL AND v."customerId" IS NOT NULL
+  GROUP BY v."customerId"`;
+
 const BALANCE_EXPR = (store: string, customer: string) =>
-  `(COALESCE((SELECT SUM(total) FROM "Sale" WHERE "storeId" = ${store} AND "customerId" = ${customer} AND "paymentType" = 'CREDIT' AND "voidedAt" IS NULL), 0)` +
+  `(COALESCE((SELECT SUM(${FIADO.monto}) FROM "Sale" v WHERE v."storeId" = ${store} AND v."customerId" = ${customer} AND ${FIADO.condicion} AND v."voidedAt" IS NULL), 0)` +
   ` - COALESCE((SELECT SUM(amount) FROM "Payment" WHERE "storeId" = ${store} AND "customerId" = ${customer} AND "voidedAt" IS NULL), 0))`;
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -93,9 +99,7 @@ export async function listCustomers(
                         THEN COALESCE(s.credit, 0) - COALESCE(p.paid, 0) ELSE 0 END) OVER ()) AS total_owed,
               (COUNT(*) FILTER (WHERE c."isActive" AND (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) > 0) OVER ())::int AS debtors
          FROM "Customer" c
-         LEFT JOIN (SELECT "customerId", SUM(total) AS credit FROM "Sale"
-                     WHERE "storeId" = $1 AND "paymentType" = 'CREDIT' AND "voidedAt" IS NULL AND "customerId" IS NOT NULL
-                     GROUP BY "customerId") s ON s."customerId" = c.id
+         LEFT JOIN (${FIADO_POR_CLIENTE}) s ON s."customerId" = c.id
          LEFT JOIN (SELECT "customerId", SUM(amount) AS paid FROM "Payment"
                      WHERE "storeId" = $1 AND "voidedAt" IS NULL
                      GROUP BY "customerId") p ON p."customerId" = c.id
@@ -138,7 +142,7 @@ export async function portfolioSummary(storeId: string): Promise<PortfolioSummar
     `SELECT COALESCE(SUM(b), 0) AS total_owed, (COUNT(*) FILTER (WHERE b > 0))::int AS debtors FROM (
        SELECT COALESCE(s.credit, 0) - COALESCE(p.paid, 0) AS b
          FROM "Customer" c
-         LEFT JOIN (SELECT "customerId", SUM(total) AS credit FROM "Sale" WHERE "storeId" = $1 AND "paymentType" = 'CREDIT' AND "voidedAt" IS NULL AND "customerId" IS NOT NULL GROUP BY "customerId") s ON s."customerId" = c.id
+         LEFT JOIN (${FIADO_POR_CLIENTE}) s ON s."customerId" = c.id
          LEFT JOIN (SELECT "customerId", SUM(amount) AS paid FROM "Payment" WHERE "storeId" = $1 AND "voidedAt" IS NULL GROUP BY "customerId") p ON p."customerId" = c.id
         WHERE c."storeId" = $1 AND c."isActive"
      ) x WHERE b > 0`,
@@ -169,8 +173,8 @@ interface RawMovement extends LedgerMovement {
 /** Todos los movimientos del cliente (fiados + abonos) en UNA consulta. */
 async function loadMovements(storeId: string, customerId: string): Promise<RawMovement[]> {
   const rows = (await prisma.$queryRawUnsafe(
-    `SELECT 'FIADO' AS kind, s.id, s.total AS amount, s."soldAt" AS at, s."createdAt", s.note, s."voidedAt", s."voidReason"
-       FROM "Sale" s WHERE s."storeId" = $1 AND s."customerId" = $2 AND s."paymentType" = 'CREDIT'
+    `SELECT 'FIADO' AS kind, v.id, ${FIADO.monto} AS amount, v."soldAt" AS at, v."createdAt", v.note, v."voidedAt", v."voidReason"
+       FROM "Sale" v WHERE v."storeId" = $1 AND v."customerId" = $2 AND ${FIADO.condicion}
      UNION ALL
      SELECT 'ABONO', p.id, p.amount, p."paidAt", p."createdAt", p.note, p."voidedAt", p."voidReason"
        FROM "Payment" p WHERE p."storeId" = $1 AND p."customerId" = $2`,
@@ -258,6 +262,9 @@ interface MovementInput {
   clientId: string;
 }
 
+/** Cómo entró la plata de un abono. Sin dato = efectivo. */
+export type AbonoMethod = "CASH" | "NEQUI" | "DAVIPLATA" | "TRANSFER";
+
 const isClientIdConflict = (e: unknown): boolean =>
   e instanceof Prisma.PrismaClientKnownRequestError &&
   e.code === "P2002" &&
@@ -301,6 +308,7 @@ export async function registerFiado(storeId: string, userId: string, input: Move
           customerId: input.customerId,
           paymentType: "CREDIT",
           total: input.amount.toFixed(2),
+          creditAmount: input.amount.toFixed(2),
           note: input.note,
         },
       });
@@ -319,7 +327,11 @@ export async function registerFiado(storeId: string, userId: string, input: Move
 }
 
 /** "Abonó": pago contra el saldo general. No puede superar el saldo actual. Idempotente por clientId. */
-export async function registerAbono(storeId: string, userId: string, input: MovementInput): Promise<RegisterResult> {
+export async function registerAbono(
+  storeId: string,
+  userId: string,
+  input: MovementInput & { method?: AbonoMethod }
+): Promise<RegisterResult> {
   const run = () =>
     prisma.$transaction(async (tx): Promise<RegisterResult> => {
       const customer = await lockCustomer(tx, storeId, input.customerId);
@@ -347,6 +359,7 @@ export async function registerAbono(storeId: string, userId: string, input: Move
           createdByUserId: userId,
           customerId: input.customerId,
           amount: input.amount.toFixed(2),
+          method: input.method ?? "CASH",
           note: input.note,
         },
       });
@@ -392,9 +405,12 @@ export type VoidResult =
 export async function voidFiado(storeId: string, userId: string, saleId: string, reason: string): Promise<VoidResult> {
   return prisma.$transaction(async (tx): Promise<VoidResult> => {
     const rows = (await tx.$queryRawUnsafe(
-      `SELECT s."customerId" AS customer_id, s.total, s."voidedAt" AS voided_at
-         FROM "Sale" s JOIN "Customer" c ON c.id = s."customerId" AND c."storeId" = s."storeId"
-        WHERE s.id = $1 AND s."storeId" = $2 AND s."paymentType" = 'CREDIT'
+      // Solo fiados libres puros (todo fiado y sin productos). Las demás ventas se anulan desde la venta, que
+      // también revierte dinero y stock.
+      `SELECT v."customerId" AS customer_id, v.total, v."voidedAt" AS voided_at
+         FROM "Sale" v JOIN "Customer" c ON c.id = v."customerId" AND c."storeId" = v."storeId"
+        WHERE v.id = $1 AND v."storeId" = $2 AND ${FIADO.condicion} AND ${FIADO.monto} = v.total
+          AND NOT EXISTS (SELECT 1 FROM "SaleItem" i WHERE i."saleId" = v.id AND i."storeId" = v."storeId")
         FOR UPDATE OF c`,
       saleId,
       storeId

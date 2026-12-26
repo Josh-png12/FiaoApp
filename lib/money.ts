@@ -59,11 +59,27 @@ export function formatCOP(value: string | number | Decimal): string {
 // - El tope se valida ANTES de cualquier suma o escritura.
 // ---------------------------------------------------------------------
 
-// Valores provisionales, pendientes de confirmar con Joshua.
+// Confirmados (docs/SPRINT2-VENTAS.md, D15).
 /** Monto máximo permitido por movimiento (fiado, abono, venta). */
 export const MAX_AMOUNT: Money = new Decimal(20_000_000);
 /** A partir de este monto la UI debe pedir una confirmación extra. */
 export const SOFT_CONFIRM_AMOUNT: Money = new Decimal(1_000_000);
+
+// ---------------------------------------------------------------------
+// REDONDEO DEL EFECTIVO (docs/SPRINT2-VENTAS.md §2e). Solo ventas 100 % en efectivo y SIEMPRE HACIA ABAJO: el
+// cliente nunca paga más del precio anunciado. Lo calcula el servidor; no es un descuento del dueño.
+// ---------------------------------------------------------------------
+export const CASH_STEP: Money = new Decimal(50);
+
+/**
+ * Cuánto se le descuenta a una venta (pesos enteros, 0–49). Es 0 si hay transferencia o fiado, y si redondear
+ * dejaría la venta en $0 (menos de $50).
+ */
+export function redondeoEfectivo(total: Money, otros: { transfer: Money; credit: Money }): Money {
+  if (!total.isInteger() || total.isNegative()) throw new Error(`Total inválido: ${total}`);
+  if (!otros.transfer.isZero() || !otros.credit.isZero() || total.lt(CASH_STEP)) return ZERO;
+  return total.mod(CASH_STEP);
+}
 
 // "0" | entero sin ceros a la izquierda | entero con puntos de miles
 // (primer grupo de 1–3 dígitos, luego grupos exactos de 3). \d es solo ASCII.

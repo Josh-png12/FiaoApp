@@ -2,6 +2,7 @@
 // Usan el cliente Prisma crudo a propósito: hay que intentar escrituras que
 // storeDb no permitiría y comprobar que la BD las rechaza por sí sola.
 import { randomUUID } from "node:crypto";
+import Decimal from "decimal.js";
 import { prisma } from "@/lib/prisma";
 import { generateStoreCode } from "@/lib/store-code";
 import { insertWithColdRetry, withColdRetry, type ColdRetryOptions } from "./cold";
@@ -61,9 +62,28 @@ export async function seedStore(tag: string, retry?: ColdRetryOptions): Promise<
     prisma.product.create({ data: { id: productId, storeId, name: `Producto ${tag}`, salePrice: "1000", categoryId } })
   );
   await insert(() =>
-    prisma.sale.create({ data: { id: saleId, storeId, paymentType: "CASH", total: "1000", createdByUserId: userId } })
+    prisma.sale.create({ data: { id: saleId, storeId, ...montos("CASH", "1000"), createdByUserId: userId } })
   );
   return seed;
+}
+
+/** Columnas de montos coherentes con un paymentType de un solo medio (lo exigen los CHECK de Sale). */
+export function montos(paymentType: "CASH" | "CREDIT" | "NEQUI" | "DAVIPLATA", total: string) {
+  const transfer = paymentType === "NEQUI" || paymentType === "DAVIPLATA";
+  return {
+    paymentType,
+    total,
+    cashAmount: paymentType === "CASH" ? total : "0",
+    creditAmount: paymentType === "CREDIT" ? total : "0",
+    transferAmount: transfer ? total : "0",
+    transferMethod: transfer ? (paymentType as "NEQUI" | "DAVIPLATA") : null,
+  };
+}
+
+/** Línea de venta coherente (subtotal = cantidad × precio redondeado). */
+export function linea(quantity: string, unitPrice = "1000") {
+  const subtotal = new Decimal(quantity).times(unitPrice).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);
+  return { productName: "Producto", unit: "UNIDAD" as const, quantity, listPrice: unitPrice, unitPrice, subtotal };
 }
 
 export async function seedTwoStores() {

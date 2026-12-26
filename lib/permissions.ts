@@ -30,6 +30,7 @@ export const PERMISSIONS = {
   "payment.void": OWNER_ONLY, // anular un abono
   "product.write": OWNER_ONLY, // crear/editar productos y precios
   "stock.write": OWNER_ONLY, // entradas de inventario y proveedores
+  "stock.void": OWNER_ONLY, // anular una entrada de inventario
   "stats.profit.read": OWNER_ONLY,
   "cash.close": OWNER_ONLY,
   "employee.manage": OWNER_ONLY,

@@ -1,7 +1,7 @@
 // Aislamiento entre tiendas A y B a nivel de BASE DE DATOS: cada FK compuesta
 // (xId, storeId) debe rechazar un id de otra tienda. Sin pasar por storeDb.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { prisma, rejection, resetDb, seedTwoStores, type Seed } from "./helpers";
+import { prisma, rejection, resetDb, seedTwoStores, type Seed, montos, linea } from "./helpers";
 
 let A: Seed;
 let B: Seed;
@@ -51,7 +51,7 @@ const relations: {
     name: "StockEntry.product",
     make: (own, ref) =>
       prisma.stockEntry.create({
-        data: { storeId: own.storeId, productId: ref.productId, quantity: "1", totalCost: "500", unitCost: "500" },
+        data: { storeId: own.storeId, createdByUserId: own.userId, productId: ref.productId, quantity: "1", totalCost: "500", unitCost: "500" },
       }),
   },
   {
@@ -59,7 +59,7 @@ const relations: {
     make: (own, ref) =>
       prisma.stockEntry.create({
         data: {
-          storeId: own.storeId,
+          storeId: own.storeId, createdByUserId: own.userId,
           productId: own.productId,
           supplierId: ref.supplierId,
           quantity: "1",
@@ -69,31 +69,36 @@ const relations: {
       }),
   },
   {
+    name: "StockEntry.createdBy",
+    make: (own, ref) =>
+      prisma.stockEntry.create({ data: { storeId: own.storeId, productId: own.productId, quantity: "1", createdByUserId: ref.userId } }),
+  },
+  {
     name: "Sale.createdBy",
     make: (own, ref) =>
       prisma.sale.create({
-        data: { storeId: own.storeId, paymentType: "CASH", total: "1000", createdByUserId: ref.userId },
+        data: { storeId: own.storeId, ...montos("CASH", "1000"), createdByUserId: ref.userId },
       }),
   },
   {
     name: "Sale.customer",
     make: (own, ref) =>
       prisma.sale.create({
-        data: { storeId: own.storeId, createdByUserId: own.userId, paymentType: "CREDIT", total: "1000", customerId: ref.customerId },
+        data: { storeId: own.storeId, createdByUserId: own.userId, ...montos("CREDIT", "1000"), customerId: ref.customerId },
       }),
   },
   {
     name: "SaleItem.sale",
     make: (own, ref) =>
       prisma.saleItem.create({
-        data: { storeId: own.storeId, saleId: ref.saleId, productId: own.productId, quantity: "1", unitPrice: "1000" },
+        data: { storeId: own.storeId, saleId: ref.saleId, productId: own.productId, ...linea("1", "1000") },
       }),
   },
   {
     name: "SaleItem.product",
     make: (own, ref) =>
       prisma.saleItem.create({
-        data: { storeId: own.storeId, saleId: own.saleId, productId: ref.productId, quantity: "1", unitPrice: "1000" },
+        data: { storeId: own.storeId, saleId: own.saleId, productId: ref.productId, ...linea("1", "1000") },
       }),
   },
   {
@@ -132,8 +137,7 @@ const relations: {
         data: {
           storeId: own.storeId,
           createdByUserId: own.userId,
-          paymentType: "CASH",
-          total: "1000",
+          ...montos("CASH", "1000"),
           voidedAt: new Date(),
           voidedByUserId: ref.userId,
           voidReason: "prueba",
@@ -145,13 +149,14 @@ const relations: {
     make: (own, ref) =>
       prisma.stockEntry.create({
         data: {
-          storeId: own.storeId,
+          storeId: own.storeId, createdByUserId: own.userId,
           productId: own.productId,
           quantity: "1",
           totalCost: "500",
           unitCost: "500",
           voidedAt: new Date(),
           voidedByUserId: ref.userId,
+          voidReason: "prueba",
         },
       }),
   },
@@ -183,7 +188,7 @@ describe("FK compuestas: una fila de la tienda A NO puede apuntar a una entidad 
 describe("FK opcionales: NULL se acepta (MATCH SIMPLE no evalúa la FK)", () => {
   it("Sale sin cliente", async () => {
     const sale = await prisma.sale.create({
-      data: { storeId: A.storeId, createdByUserId: A.userId, paymentType: "CASH", total: "1000", customerId: null },
+      data: { storeId: A.storeId, createdByUserId: A.userId, ...montos("CASH", "1000"), customerId: null },
     });
     expect(sale.customerId).toBeNull();
   });
@@ -204,7 +209,7 @@ describe("FK opcionales: NULL se acepta (MATCH SIMPLE no evalúa la FK)", () => 
 
   it("StockEntry sin proveedor", async () => {
     const e = await prisma.stockEntry.create({
-      data: { storeId: A.storeId, productId: A.productId, supplierId: null, quantity: "1", totalCost: "1", unitCost: "1" },
+      data: { storeId: A.storeId, createdByUserId: A.userId, productId: A.productId, supplierId: null, quantity: "1", totalCost: "1", unitCost: "1" },
     });
     expect(e.supplierId).toBeNull();
   });
@@ -232,7 +237,7 @@ describe("UPDATE de storeId: no arrastra ni deja huérfanos los movimientos (ON 
 
   it("customer con fiados: no se puede mover", async () => {
     await prisma.sale.create({
-      data: { storeId: A.storeId, createdByUserId: A.userId, paymentType: "CREDIT", total: "1000", customerId: A.customerId },
+      data: { storeId: A.storeId, createdByUserId: A.userId, ...montos("CREDIT", "1000"), customerId: A.customerId },
     });
     const err = await rejection(
       prisma.customer.update({ where: { id: A.customerId }, data: { storeId: B.storeId } })
@@ -245,7 +250,7 @@ describe("UPDATE de storeId: no arrastra ni deja huérfanos los movimientos (ON 
       data: { storeId: A.storeId, name: "Emp", role: "EMPLOYEE", username: "caja", pinHash: "x" },
     });
     await prisma.sale.create({
-      data: { storeId: A.storeId, createdByUserId: emp.id, paymentType: "CASH", total: "1000" },
+      data: { storeId: A.storeId, createdByUserId: emp.id, ...montos("CASH", "1000") },
     });
     const err = await rejection(prisma.user.update({ where: { id: emp.id }, data: { storeId: B.storeId } }));
     expect(err.message).toMatch(restrict("Sale_createdByUserId_storeId_fkey"));
@@ -279,7 +284,7 @@ describe("UPDATE de storeId: no arrastra ni deja huérfanos los movimientos (ON 
 
   it("producto con ítems de venta: no se puede mover", async () => {
     await prisma.saleItem.create({
-      data: { storeId: A.storeId, saleId: A.saleId, productId: A.productId, quantity: "1", unitPrice: "1000" },
+      data: { storeId: A.storeId, saleId: A.saleId, productId: A.productId, ...linea("1", "1000") },
     });
     const err = await rejection(
       prisma.product.update({ where: { id: A.productId }, data: { storeId: B.storeId } })
@@ -289,7 +294,7 @@ describe("UPDATE de storeId: no arrastra ni deja huérfanos los movimientos (ON 
 
   it("venta con ítems: no se puede mover", async () => {
     await prisma.saleItem.create({
-      data: { storeId: A.storeId, saleId: A.saleId, productId: A.productId, quantity: "1", unitPrice: "1000" },
+      data: { storeId: A.storeId, saleId: A.saleId, productId: A.productId, ...linea("1", "1000") },
     });
     const err = await rejection(
       prisma.sale.update({ where: { id: A.saleId }, data: { storeId: B.storeId } })
@@ -317,7 +322,7 @@ describe("ON DELETE RESTRICT: nada con movimientos se borra", () => {
 
   it("venta con ítems no se puede borrar (antes era Cascade)", async () => {
     await prisma.saleItem.create({
-      data: { storeId: A.storeId, saleId: A.saleId, productId: A.productId, quantity: "1", unitPrice: "1000" },
+      data: { storeId: A.storeId, saleId: A.saleId, productId: A.productId, ...linea("1", "1000") },
     });
     const err = await rejection(prisma.sale.delete({ where: { id: A.saleId } }));
     expect(err.message).toMatch(restrict("SaleItem_saleId_storeId_fkey"));

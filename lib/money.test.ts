@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import Decimal from "decimal.js";
 import {
+  redondeoEfectivo,
   money,
   sum,
   formatCOP,
@@ -187,6 +188,34 @@ describe("parseAmount()", () => {
 describe("moneyToString()", () => {
   it("serializa con 2 decimales exactos", () => {
     expect(moneyToString(money(12500))).toBe("12500.00");
+  });
+});
+
+describe("redondeoEfectivo(): solo 100 % efectivo y siempre hacia abajo", () => {
+  const nada = { transfer: money(0), credit: money(0) };
+  const descontado = (total: string, otros = nada) => redondeoEfectivo(money(total), otros).toFixed(0);
+
+  it.each([
+    ["1399", "49"], // queda en 1.350
+    ["1350", "0"],
+    ["1400", "0"],
+    ["99", "49"], // queda en 50
+    ["50", "0"],
+    ["49", "0"], // dejaría la venta en $0: no se redondea
+    ["1", "0"],
+  ])("%s en efectivo descuenta %s", (total, esperado) => {
+    expect(descontado(total)).toBe(esperado);
+  });
+
+  it("no redondea si hay transferencia, fiado (incluido el 100 % fiado) o ambos", () => {
+    expect(descontado("1399", { transfer: money(0), credit: money(399) })).toBe("0"); // mixta
+    expect(descontado("1399", { transfer: money(1399), credit: money(0) })).toBe("0"); // transferencia
+    expect(descontado("1399", { transfer: money(0), credit: money(1399) })).toBe("0"); // fiado
+    expect(descontado("1399", { transfer: money(100), credit: money(100) })).toBe("0");
+  });
+
+  it("rechaza totales con centavos o negativos", () => {
+    for (const t of ["10.5", "-1"]) expect(() => redondeoEfectivo(money(t), nada)).toThrow(/Total inválido/);
   });
 });
 

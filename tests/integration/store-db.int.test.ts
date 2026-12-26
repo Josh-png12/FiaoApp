@@ -2,7 +2,7 @@
 // storeId ni relaciones del cliente.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RelatedEntityError, storeDb } from "@/lib/db";
-import { prisma, resetDb, seedTwoStores, type Seed } from "./helpers";
+import { prisma, resetDb, seedTwoStores, type Seed, montos, linea } from "./helpers";
 
 let A: Seed;
 let B: Seed;
@@ -14,13 +14,13 @@ beforeEach(async () => {
   // Movimientos de ambas tiendas para poder comparar agregados
   for (const s of [A, B]) {
     await prisma.sale.create({
-      data: { storeId: s.storeId, createdByUserId: s.userId, paymentType: "CREDIT", total: s === A ? "2000" : "7000", customerId: s.customerId },
+      data: { storeId: s.storeId, createdByUserId: s.userId, ...montos("CREDIT", s === A ? "2000" : "7000"), customerId: s.customerId },
     });
     await prisma.payment.create({
       data: { storeId: s.storeId, createdByUserId: s.userId, customerId: s.customerId, amount: s === A ? "500" : "900" },
     });
     await prisma.saleItem.create({
-      data: { storeId: s.storeId, saleId: s.saleId, productId: s.productId, quantity: "1", unitPrice: "1000" },
+      data: { storeId: s.storeId, saleId: s.saleId, productId: s.productId, ...linea("1") },
     });
   }
 });
@@ -178,8 +178,7 @@ describe("create: el storeId lo pone storeDb y no se aceptan relaciones del clie
       storeDb(A.storeId).saleItem.create({
         saleId: A.saleId,
         productId: B.productId,
-        quantity: "1",
-        unitPrice: "1000",
+        ...linea("1"),
       })
     ).rejects.toBeInstanceOf(RelatedEntityError);
   });

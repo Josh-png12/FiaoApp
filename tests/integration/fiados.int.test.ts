@@ -14,7 +14,7 @@ import { POST as anularAbonoPOST } from "@/app/api/abonos/[id]/anular/route";
 import { middleware } from "@/middleware";
 import { getCustomer, listCustomers, listMovements } from "@/lib/fiados";
 import { SESSION_COOKIE, signToken } from "@/lib/token";
-import { prisma, resetDb, seedTwoStores, type Seed } from "./helpers";
+import { prisma, resetDb, seedTwoStores, type Seed, montos } from "./helpers";
 
 const SECRET = "una-clave-de-pruebas-larga-y-aleatoria-0123456789";
 let A: Seed;
@@ -473,7 +473,7 @@ describe("historial paginado por cursor (50 por página) y saldo corriente", () 
     const base = Date.UTC(2026, 0, 1);
     for (let i = 0; i < 60; i++) {
       await prisma.sale.create({
-        data: { storeId: A.storeId, customerId: c, paymentType: "CREDIT", total: "1000", createdByUserId: A.userId, soldAt: new Date(base + i * 2 * 3600_000) },
+        data: { storeId: A.storeId, customerId: c, ...montos("CREDIT", "1000"), createdByUserId: A.userId, soldAt: new Date(base + i * 2 * 3600_000) },
       });
       await prisma.payment.create({
         data: { storeId: A.storeId, customerId: c, amount: "400", createdByUserId: A.userId, paidAt: new Date(base + (i * 2 + 1) * 3600_000) },
