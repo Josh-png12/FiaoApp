@@ -16,6 +16,12 @@ describe("isColdStartError", () => {
     expect(isColdStartError(new Error('violates check constraint "x"'))).toBe(false);
     expect(isColdStartError(null)).toBe(false);
   });
+  it("un código de Prisma ajeno a la conexión manda sobre el texto del mensaje", () => {
+    expect(isColdStartError({ code: "P2002", message: "→ // si ETIMEDOUT\n Unique constraint failed" })).toBe(false);
+    expect(isColdStartError({ code: "P2028", message: "connection terminated" })).toBe(false);
+    expect(isColdStartError({ code: "P2010", message: "terminating connection due to administrator command" })).toBe(true);
+    expect(isColdStartError({ code: "ECONNRESET", message: "read ECONNRESET" })).toBe(true);
+  });
 });
 
 describe("withColdRetry", () => {

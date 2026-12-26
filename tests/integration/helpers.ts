@@ -1,9 +1,10 @@
 // Utilidades compartidas de las pruebas de integración (dos tiendas A y B).
 // Usan el cliente Prisma crudo a propósito: hay que intentar escrituras que
 // storeDb no permitiría y comprobar que la BD las rechaza por sí sola.
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { generateStoreCode } from "@/lib/store-code";
-import { withColdRetry } from "./cold";
+import { insertWithColdRetry, withColdRetry, type ColdRetryOptions } from "./cold";
 
 export { prisma };
 
@@ -33,33 +34,36 @@ export interface Seed {
 }
 
 /** Crea una tienda completa con una fila de cada entidad referenciable. */
-export async function seedStore(tag: string): Promise<Seed> {
+export async function seedStore(tag: string, retry?: ColdRetryOptions): Promise<Seed> {
   const n = next();
-  const store = await prisma.store.create({ data: { name: `Tienda ${tag}`, phone: `S${n}`, code: generateStoreCode() } });
-  const storeId = store.id;
-  const [user, customer, category, supplier] = await Promise.all([
-    prisma.user.create({
-      data: { storeId, name: `Dueño ${tag}`, phone: `U${n}`, pinHash: "x" },
-    }),
-    prisma.customer.create({ data: { storeId, name: `Cliente ${tag}` } }),
-    prisma.category.create({ data: { storeId, name: `Cat ${tag}` } }),
-    prisma.supplier.create({ data: { storeId, name: `Prov ${tag}` } }),
-  ]);
-  const product = await prisma.product.create({
-    data: { storeId, name: `Producto ${tag}`, salePrice: "1000", categoryId: category.id },
-  });
-  const sale = await prisma.sale.create({
-    data: { storeId, paymentType: "CASH", total: "1000", createdByUserId: user.id },
-  });
-  return {
-    storeId,
-    userId: user.id,
-    customerId: customer.id,
-    categoryId: category.id,
-    supplierId: supplier.id,
-    productId: product.id,
-    saleId: sale.id,
+  const code = generateStoreCode();
+  // ids fijados aquí para que cada inserción se pueda reintentar sin duplicar (ver insertWithColdRetry).
+  const seed: Seed = {
+    storeId: randomUUID(),
+    userId: randomUUID(),
+    customerId: randomUUID(),
+    categoryId: randomUUID(),
+    supplierId: randomUUID(),
+    productId: randomUUID(),
+    saleId: randomUUID(),
   };
+  const { storeId, userId, customerId, categoryId, supplierId, productId, saleId } = seed;
+  const insert = (op: () => PromiseLike<unknown>) => insertWithColdRetry(op, retry);
+
+  await insert(() => prisma.store.create({ data: { id: storeId, name: `Tienda ${tag}`, phone: `S${n}`, code } }));
+  await Promise.all([
+    insert(() => prisma.user.create({ data: { id: userId, storeId, name: `Dueño ${tag}`, phone: `U${n}`, pinHash: "x" } })),
+    insert(() => prisma.customer.create({ data: { id: customerId, storeId, name: `Cliente ${tag}` } })),
+    insert(() => prisma.category.create({ data: { id: categoryId, storeId, name: `Cat ${tag}` } })),
+    insert(() => prisma.supplier.create({ data: { id: supplierId, storeId, name: `Prov ${tag}` } })),
+  ]);
+  await insert(() =>
+    prisma.product.create({ data: { id: productId, storeId, name: `Producto ${tag}`, salePrice: "1000", categoryId } })
+  );
+  await insert(() =>
+    prisma.sale.create({ data: { id: saleId, storeId, paymentType: "CASH", total: "1000", createdByUserId: userId } })
+  );
+  return seed;
 }
 
 export async function seedTwoStores() {

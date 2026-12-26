@@ -9,10 +9,17 @@ export default async function globalSetup() {
   try {
     await withColdRetry(
       async () => {
-        await Promise.race([
-          client.$queryRawUnsafe("SELECT 1"),
-          new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("calentamiento: timeout de 30 s"), { code: "P1008" })), 30_000)),
-        ]);
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            client.$queryRawUnsafe("SELECT 1"),
+            new Promise((_, rej) => {
+              timer = setTimeout(() => rej(Object.assign(new Error("calentamiento: timeout de 30 s"), { code: "P1008" })), 30_000);
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer); // si queda vivo, vitest no cierra en las corridas cortas ("close timed out")
+        }
       },
       { attempts: 5, delayMs: 5000 }
     );

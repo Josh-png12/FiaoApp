@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Prisma } from "@prisma/client";
 import { PrismaClient } from "@prisma/client";
 import { resolveTestUrl } from "./env";
-import { withColdRetry } from "./cold";
+import { withColdRetry, type ColdRetryOptions } from "./cold";
 
 /** URL DIRECTA (sin -pooler) de la BD de pruebas: el DDL y los schemas aislados no deben pasar por el pooler. */
 export function directTestUrl(url: string): string {
@@ -101,15 +101,24 @@ export async function structure(db: { $queryRawUnsafe: Tx["$queryRawUnsafe"] }, 
   return { columns, constraints, indexes, enums };
 }
 
-/** Operaciones sobre un schema aislado. */
-export function createHarness(schema: string) {
+/**
+ * Operaciones sobre un schema aislado. Todas reintentan SOLO errores de conexión: cada una es una transacción
+ * (si se cae antes del COMMIT no queda nada) o un DROP/CREATE repetible. Si la conexión se cayera justo al
+ * confirmar, repetir un script de migración falla con error de SQL: ruidoso, no silencioso.
+ * `fn` solo debe hacer consultas (se puede volver a ejecutar entera).
+ */
+export function createHarness(schema: string, opts: { db?: PrismaClient; retry?: ColdRetryOptions } = {}) {
+  const db = opts.db ?? prisma;
+  const retrying = <T>(op: () => Promise<T>) => withColdRetry(op, opts.retry);
   async function inSchema<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-    return prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL search_path TO ${schema}`);
-        return fn(tx);
-      },
-      { timeout: 120_000, maxWait: 30_000 }
+    return retrying(() =>
+      db.$transaction(
+        async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL search_path TO ${schema}`);
+          return fn(tx);
+        },
+        { timeout: 120_000, maxWait: 30_000 }
+      )
     );
   }
   /** Ejecuta un script completo en UNA transacción (igual que `migrate deploy`). */
@@ -126,16 +135,16 @@ export function createHarness(schema: string) {
   const structureNow = () => inSchema((tx) => structure(tx, schema));
 
   async function create() {
-    await withColdRetry(async () => {
-      await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-      await prisma.$executeRawUnsafe(`CREATE SCHEMA ${schema}`);
+    await retrying(async () => {
+      await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await db.$executeRawUnsafe(`CREATE SCHEMA ${schema}`);
     });
     // Guardia: todo lo que sigue corre en el schema aislado, jamás en "public".
     const sp = await rows<{ search_path: string }>(`SHOW search_path`);
     if (sp[0].search_path !== schema) throw new Error(`search_path inesperado: ${sp[0].search_path}`);
     await exec(`CREATE TABLE "_prisma_migrations" (migration_name text)`);
   }
-  const drop = () => prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+  const drop = () => retrying(async () => db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`));
 
   return { inSchema, run, exec, rows, structure: structureNow, create, drop };
 }

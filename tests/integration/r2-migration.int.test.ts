@@ -193,7 +193,7 @@ describe("R2: up sobre datos existentes", () => {
     "estructura tras el up == estructura real de la BD de pruebas migrada con `migrate deploy` (public)",
     async () => {
       structureR2 = await inSchema((tx) => structure(tx, SCHEMA));
-      const real = await structure(prisma, "public");
+      const real = await withColdRetry(() => structure(prisma, "public"));
       // Guardia contra una igualdad vacía: la estructura debe traer tablas, restricciones e índices reales.
       expect(structureR2.columns.length).toBeGreaterThan(100);
       expect(structureR2.constraints.length).toBeGreaterThan(60);
