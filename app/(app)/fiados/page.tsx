@@ -1,7 +1,7 @@
 // Lista de clientes con lo que te deben. Se filtra en el SERVIDOR (?q= por nombre o celular; ?archivados=1).
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
-import { listCustomers } from "@/lib/fiados";
+import { listarCartera } from "@/lib/fiados";
 import { formatCOP } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export default async function FiadosPage({
   const session = (await getSession())!; // el layout ya validó la sesión
   const { q = "", archivados } = await searchParams;
   const showArchived = archivados === "1";
-  const { customers, summary } = await listCustomers(session.store.id, { q, archived: showArchived });
+  const { customers, summary } = await listarCartera(session.store.id, session.user.role, { q, archived: showArchived });
   const searching = q.trim().length > 0;
 
   return (
@@ -26,18 +26,20 @@ export default async function FiadosPage({
         </Link>
       </div>
 
-      {/* Resumen de cartera */}
-      <section className="mb-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
-        <p className="font-bold text-stone-500">Te deben en total</p>
-        <p className="text-4xl font-black text-debt">{formatCOP(summary.totalOwed)}</p>
-        <p className="mt-1 text-stone-600">
-          {summary.debtors === 0
-            ? "Nadie te debe por ahora"
-            : summary.debtors === 1
-              ? "1 cliente con deuda"
-              : `${summary.debtors} clientes con deuda`}
-        </p>
-      </section>
+      {/* Resumen de cartera: solo con permiso */}
+      {summary && (
+        <section className="mb-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
+          <p className="font-bold text-stone-500">Te deben en total</p>
+          <p className="text-4xl font-black text-debt">{formatCOP(summary.totalOwed)}</p>
+          <p className="mt-1 text-stone-600">
+            {summary.debtors === 0
+              ? "Nadie te debe por ahora"
+              : summary.debtors === 1
+                ? "1 cliente con deuda"
+                : `${summary.debtors} clientes con deuda`}
+          </p>
+        </section>
+      )}
 
       {/* Buscador (formulario normal: funciona hasta sin JavaScript) */}
       <form action="/fiados" method="get" role="search" className="mb-4 flex gap-2">

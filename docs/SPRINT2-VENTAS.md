@@ -689,7 +689,7 @@ Dos commits.
   entrada sin costo aceptada con `NULL`; CHECK nuevos (incluidos autor, motivo y cantidad > 0, y FK cruzada de autor);
   matriz con `stock.void`; abono con y sin `method`; las tres superficies con ambos roles y dos tiendas. La cobertura de
   rutas no cambia hasta que existan rutas nuevas (paso 2).
-- **Se puede probar**: fiar, abonar y anular como siempre; entrar como empleado y ver `/hoy`.
+- **Se puede probar**: fiar, abonar y anular como siempre. La vista del empleado solo se prueba con las pruebas automáticas: todavía no hay inicio de sesión de empleado.
 - **Prompt**: «Implementa el paso 1 de docs/SPRINT2-VENTAS.md en dos commits (1a y 1b). No apliques a dev sin mostrarme el
   chequeo previo. Sin push.»
 

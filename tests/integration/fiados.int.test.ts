@@ -355,7 +355,7 @@ describe("aislamiento entre tiendas: lo de B responde 404 para A, sin revelar qu
     const cb = await newCustomer(ownerTokenB, "Cliente");
     await fiar(ownerTokenA, ca, "1000");
     await fiar(ownerTokenB, cb, "777000");
-    const la = await listCustomers(A.storeId);
+    const la = await listCustomers(A.storeId, { includeSummary: true });
     expect(la.customers.map((c) => c.id)).toContain(ca);
     expect(la.customers.map((c) => c.id)).not.toContain(cb);
     expect(la.summary).toEqual({ totalOwed: "1000.00", debtors: 1 }); // el resumen no suma lo de B
@@ -594,7 +594,7 @@ describe("viajes a la BD por operación (conteo real)", () => {
   it("la lista con 60 clientes hace las MISMAS consultas que con 12 (no crece con el número de clientes)", async () => {
     const count = async () => {
       queries.length = 0;
-      await listCustomers(A.storeId);
+      await listCustomers(A.storeId, { includeSummary: true });
       return queries.length;
     };
     for (let i = 0; i < 3; i++) await newCustomer(ownerTokenA, `C${i}`);

@@ -10,13 +10,14 @@ export const dynamic = "force-dynamic";
 
 export default async function HoyPage() {
   const session = (await getSession())!; // layout ya validó
-  const resumen = await resumenDeHoy(session.store.id);
+  const resumen = await resumenDeHoy(session.store.id, { userId: session.user.id, role: session.user.role });
 
   const vendidoHoy = money(resumen.vendido);
   const fiadoDeHoy = money(resumen.fiado);
   const cobradoHoy = money(resumen.abonado);
   // Saldo derivado de movimientos — nunca un campo cacheado (regla de dominio)
-  const meDeben = money(resumen.meDeben);
+  // Sin permiso no hay dato y no se dibuja la tarjeta
+  const meDeben = resumen.meDeben === undefined ? null : money(resumen.meDeben);
 
   return (
     <main className="px-5 pt-6">
@@ -26,12 +27,14 @@ export default async function HoyPage() {
       <h1 className="mb-6 text-2xl font-black">Hola, {session.user.name} 👋</h1>
 
       {/* Lo más importante primero: cuánto me deben */}
-      <section className="mb-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
-        <p className="font-bold text-stone-500">Me deben en total</p>
-        <p className="text-4xl font-black text-debt">
-          {formatCOP(meDeben.greaterThan(ZERO) ? meDeben : ZERO)}
-        </p>
-      </section>
+      {meDeben && (
+        <section className="mb-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
+          <p className="font-bold text-stone-500">Me deben en total</p>
+          <p className="text-4xl font-black text-debt">
+            {formatCOP(meDeben.greaterThan(ZERO) ? meDeben : ZERO)}
+          </p>
+        </section>
+      )}
 
       <section className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200">

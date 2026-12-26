@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 describe("venta mixta de $15.000 ($5.000 en efectivo + $10.000 fiado)", () => {
   it("/hoy: vendido = lo pagado (incluye la venta sembrada de $1.000), fiado = solo la parte fiada, sin cruzar tiendas", async () => {
-    expect(await resumenDeHoy(A.storeId)).toEqual({ vendido: "6000.00", fiado: "10000.00", abonado: "0.00", meDeben: "10000.00" });
+    expect(await resumenDeHoy(A.storeId, { userId: A.userId, role: "OWNER" })).toEqual({ vendido: "6000.00", fiado: "10000.00", abonado: "0.00", meDeben: "10000.00" });
   });
 
   it("ficha, lista y cartera suman solo la parte fiada", async () => {

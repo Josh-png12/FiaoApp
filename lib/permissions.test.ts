@@ -20,6 +20,7 @@ const EXPECTED: Record<Action, { OWNER: boolean; EMPLOYEE: boolean }> = {
   "stock.write": { OWNER: true, EMPLOYEE: false },
   "stock.void": { OWNER: true, EMPLOYEE: false },
   "stats.profit.read": { OWNER: true, EMPLOYEE: false },
+  "debt.summary.read": { OWNER: true, EMPLOYEE: false },
   "cash.close": { OWNER: true, EMPLOYEE: false },
   "employee.manage": { OWNER: true, EMPLOYEE: false },
   "store.settings": { OWNER: true, EMPLOYEE: false },
@@ -53,6 +54,7 @@ describe("matriz acción × rol (D5)", () => {
       "stock.void",
       "customer.archive",
       "stats.profit.read",
+      "debt.summary.read",
       "employee.manage",
       "store.settings",
     ];

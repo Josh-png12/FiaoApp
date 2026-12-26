@@ -1,18 +1,19 @@
 // GET  /api/clientes  — lista con saldo; ?q= busca por nombre o celular; ?archivados=1 muestra los archivados.
+//                       `summary` (total de deudas) solo va con debt.summary.read; si no, la clave se omite.
 // POST /api/clientes  — crea un cliente (opcionalmente idempotente por clientId).
 // storeId SIEMPRE sale de la sesión (route()); nunca del body ni de la URL.
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { parseJson } from "@/lib/api-parse";
-import { getCustomer, listCustomers } from "@/lib/fiados";
+import { getCustomer, listarCartera } from "@/lib/fiados";
 import { route } from "@/lib/route";
 import { customerCreateSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 
-export const GET = route({ action: "customer.read" }, async ({ store }, req) => {
+export const GET = route({ action: "customer.read" }, async ({ store, user }, req) => {
   const url = new URL(req.url);
-  const result = await listCustomers(store.id, {
+  const result = await listarCartera(store.id, user.role, {
     q: url.searchParams.get("q") ?? "",
     archived: url.searchParams.get("archivados") === "1",
   });

@@ -25,6 +25,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { buildStatement, canAbonar, canVoidFiado, criterioFiado, type LedgerMovement, type StatementRow } from "@/lib/ledger";
 import { money, moneyToString, ZERO } from "@/lib/money";
+import { can, type Role } from "@/lib/permissions";
 
 export const TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 } as const;
 export const MOVEMENTS_PAGE_SIZE = 50;
@@ -81,23 +82,30 @@ const dec = (v: Prisma.Decimal | string | number | null | undefined): Decimal =>
 // ---------- Lista y ficha ----------
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 
-/** Lista de clientes con saldo: UNA agregación agrupada por cliente (sin N+1) y el resumen de cartera en la misma consulta. */
+/**
+ * Lista de clientes con saldo: UNA agregación agrupada por cliente (sin N+1). Con includeSummary, el resumen de cartera
+ * sale en la misma consulta; sin él ni se calcula ni se devuelve la clave (por defecto, no).
+ */
 export async function listCustomers(
   storeId: string,
-  opts: { q?: string; archived?: boolean } = {}
-): Promise<{ customers: CustomerDTO[]; summary: PortfolioSummary }> {
+  opts: { q?: string; archived?: boolean; includeSummary?: boolean } = {}
+): Promise<{ customers: CustomerDTO[]; summary?: PortfolioSummary }> {
   const q = (opts.q ?? "").trim().slice(0, 80);
   const digits = q.replace(/\D/g, "");
   const namePattern = q ? `%${escapeLike(q)}%` : null;
   const phonePattern = digits.length >= 3 ? `%${digits}%` : null;
 
+  const columnasResumen = opts.includeSummary
+    ? `,
+              (SUM(CASE WHEN c."isActive" AND (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) > 0
+                        THEN COALESCE(s.credit, 0) - COALESCE(p.paid, 0) ELSE 0 END) OVER ()) AS total_owed,
+              (COUNT(*) FILTER (WHERE c."isActive" AND (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) > 0) OVER ())::int AS debtors`
+    : "";
+
   const rows = (await prisma.$queryRawUnsafe(
     `SELECT * FROM (
        SELECT c.id, c.name, c.phone, c.note, c."isActive",
-              (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) AS balance,
-              (SUM(CASE WHEN c."isActive" AND (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) > 0
-                        THEN COALESCE(s.credit, 0) - COALESCE(p.paid, 0) ELSE 0 END) OVER ()) AS total_owed,
-              (COUNT(*) FILTER (WHERE c."isActive" AND (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) > 0) OVER ())::int AS debtors
+              (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) AS balance${columnasResumen}
          FROM "Customer" c
          LEFT JOIN (${FIADO_POR_CLIENTE}) s ON s."customerId" = c.id
          LEFT JOIN (SELECT "customerId", SUM(amount) AS paid FROM "Payment"
@@ -131,10 +139,16 @@ export async function listCustomers(
     isActive: r.isActive,
     balance: moneyToString(dec(r.balance)),
   }));
+  if (!opts.includeSummary) return { customers };
   const summary = rows.length
     ? { totalOwed: moneyToString(dec(rows[0].total_owed)), debtors: rows[0].debtors }
     : await portfolioSummary(storeId); // sin filas (búsqueda sin resultados): el resumen se pide aparte
   return { customers, summary };
+}
+
+/** Cartera según el rol de la sesión: la usan /fiados y GET /api/clientes (P4). */
+export function listarCartera(storeId: string, role: Role, opts: { q?: string; archived?: boolean } = {}) {
+  return listCustomers(storeId, { ...opts, includeSummary: can(role, "debt.summary.read") });
 }
 
 export async function portfolioSummary(storeId: string): Promise<PortfolioSummary> {
