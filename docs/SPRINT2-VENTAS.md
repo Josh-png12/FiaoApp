@@ -1,10 +1,48 @@
 # Sprint 2 — Ventas (diseño para aprobación)
 
-Estado: **solo diseño**. No hay código, migraciones ni cambios de schema. Base: `chore/tests-estables` (`11b5207`).
-Los puntos **[DECIDIR Dn]** están reunidos en §4.
+Estado: **decisiones aprobadas, listo para implementar**. No hay código, migraciones ni cambios de schema todavía.
+Base del diseño: `chore/tests-estables` (`11b5207`).
 
 La numeración de sprints de este documento (3 = catálogo, 4 = cifras, 6 = offline) sigue el plan externo al repo.
 `docs/04-ROADMAP.md` usa otra numeración.
+
+---
+
+## Decisiones aprobadas
+
+| # | Decisión del dueño del producto |
+|---|---|
+| D1 | Venta mixta con el modelo C: columnas de montos en `Sale`. |
+| D2 | La migración rellena las columnas nuevas de las ventas existentes. |
+| D3 | El criterio "qué venta cuenta como fiado" vive en **una sola función** de `lib/ledger.ts`, usada por `lib/fiados.ts` y `/hoy`. En `/hoy` solo cambian consultas, sin cambio visual. |
+| D4 | Stock derivado de movimientos; `Product.stock` sin uso. |
+| D5 | Bandera `Product.trackStock` (por defecto `false`; `true` al crear con stock inicial o al registrar la primera entrada). Sin ella no hay advertencia. |
+| D6 | Venta libre por valor, sin mezclarla con productos. |
+| D7 | El abono pregunta el medio, con efectivo preseleccionado; si es transferencia, pide el canal. |
+| D8 | Siempre se guarda el precio original de la línea; descuento ≤ subtotal; total > 0; solo OWNER. |
+| D9 | Unidad, libra y kilo. "Vender por valor sobre un producto" es deuda de Sprint 3; mientras, venta libre. |
+| D10 | Crear, editar y **archivar** productos, solo OWNER; nunca borrar. Editar no altera ventas pasadas. |
+| D11 | Anular no tiene límite de antigüedad. |
+| D12 | **Nunca se rechaza una venta por fecha.** Fuera de la ventana (72 h atrás, 5 min adelante) se usa la hora del servidor, se conserva la del dispositivo y se marca "fecha por revisar". |
+| D13 | El EMPLOYEE ve en `/hoy` solo su actividad y sin ganancia: paso 1, commit aparte, con prueba. |
+| D14 | Los 3 toques se cuentan desde un botón **Vender** siempre visible en la navegación: Vender → producto → Cobrar en efectivo. |
+| D15 | Tope `MAX_AMOUNT` $20.000.000 y confirmación desde `SOFT_CONFIRM_AMOUNT` $1.000.000. |
+| D16 | El costo es opcional en `StockEntry` y en cada `SaleItem`. Sin costo no se asume 0: la línea queda "sin costo", y la ganancia de Sprint 4 la excluye y lo avisa. |
+
+## Conflictos
+
+Choques entre las decisiones y el código o entre sí. Cada uno dice cómo queda en este documento.
+
+| # | Choque | Cómo queda |
+|---|---|---|
+| C1 | D7 y el plan hablan de agregar una columna de medio a `Payment`, pero **`Payment.method` ya existe** (`PayMethod`, por defecto `CASH`). Nadie la escribe. | Sin cambio de schema. El paso 1 empieza a recibirla y guardarla. |
+| C2 | D16 pide costo nullable en `SaleItem`: **`SaleItem.unitCost` ya lo es**, igual que `Product.unitCost` y `Sale.totalCost`. | Solo cambia `StockEntry`. |
+| C3 | D16 (sin costo, se excluye) contradice `Category.defaultMarginPct`, el comentario de `Product.unitCost` ("usar margen de categoría") y la especificación, que estiman la ganancia con ese margen. | Manda D16. La columna queda sin uso; el comentario del schema se corrige en el paso 1. Ver pregunta P3. |
+| C4 | D3 pide una sola función "usada por `/hoy`", pero el saldo se agrega **en SQL** y `app/` no puede usar Prisma crudo (regla de ESLint). | La función de `lib/ledger.ts` devuelve el criterio como fragmento SQL; la usa `lib/fiados.ts`, y `/hoy` obtiene sus cifras a través de `lib/`. |
+| C5 | D13 dice "solo su actividad", pero `/hoy` muestra "Me deben en total", que es de la tienda. El EMPLOYEE ya ve ese total en `/fiados`. | Se mantiene "Me deben" (así no hay cambio visual); se filtran "Vendí", "Fié" y "Me abonaron". Ver pregunta P1. |
+| C6 | D14 agrega un botón a la navegación, que **también se ve en `/hoy`**, contra "sin cambio visual" (D3). | El cambio visual es de `app/(app)/layout.tsx`, no de la página `/hoy`; se hace en el paso 3. |
+| C7 | D5 dice que `trackStock` se activa "al registrar la primera entrada", pero **Sprint 2 no tiene forma de registrar entradas** a un producto existente (son de Sprint 3). | En Sprint 2 solo se activa al crear con stock inicial. Ver pregunta P2. |
+| C8 | D14 (3 toques) no puede cumplirse siempre: libra y kilo piden la cantidad, y un total ≥ $1.000.000 pide confirmación (D15). | Los 3 toques aplican a un producto frecuente por unidad y bajo ese monto. |
 
 ---
 
@@ -39,7 +77,7 @@ El stock hoy no se calcula de ninguna forma: la columna existe y `StockEntry` ta
 el patrón `TX_OPTIONS` + `FOR UPDATE` + `clientId` de `lib/fiados.ts`. `app/(app)/ventas/page.tsx` es un texto fijo.
 
 ### 1.5 Hallazgos que afectan el diseño
-1. **Todos los abonos quedan como efectivo**: ni el validador ni la pantalla envían `method`.
+1. **Todos los abonos quedan como efectivo**: la columna `method` existe, pero ni el validador ni la pantalla la envían.
 2. **`/hoy` no distingue rol**: un EMPLOYEE ve las cifras de toda la tienda, contra lo decidido en D5.
 3. **`/hoy` suma `total` según `paymentType`**: con venta mixta mostraría mal "Me deben" y "Fié hoy" (§2a).
 4. `StockEntry.totalCost` obligatorio choca con "costo opcional" (§2d).
@@ -49,7 +87,7 @@ el patrón `TX_OPTIONS` + `FOR UPDATE` + `clientId` de `lib/fiados.ts`. `app/(ap
 
 ## 2. Diseño
 
-### a) Venta mixta — [DECIDIR D1, D2, D3]
+### a) Venta mixta — Decidido: D1, D2, D3
 
 | Opción | Cómo | A favor | En contra |
 |---|---|---|---|
@@ -57,7 +95,7 @@ el patrón `TX_OPTIONS` + `FOR UPDATE` + `clientId` de `lib/fiados.ts`. `app/(ap
 | B. Solo tabla `SalePayment` | un renglón por método | normalizada, extensible | "total = suma" no cabe en un CHECK (pide trigger diferido); el saldo pasa a ser un JOIN |
 | **C. Solo columnas en `Sale`** | `cashAmount`, `transferAmount`, `creditAmount`, `transferMethod` | **un CHECK de una fila garantiza la suma**; saldo en una tabla; un INSERT | un solo canal de transferencia por venta |
 
-**Recomendación: C.** "Mixta simple" es efectivo + transferencia + fiado. Partir una venta entre Nequi y Daviplata es raro;
+**Decidido: C.** "Mixta simple" es efectivo + transferencia + fiado. Partir una venta entre Nequi y Daviplata es raro;
 si aparece, se puede migrar a B sin perder datos (cada columna se vuelve un renglón).
 
 ```
@@ -78,10 +116,9 @@ CHECK transferMethod IS NULL OR transferMethod IN ('NEQUI','DAVIPLATA','TRANSFER
 Así `CREDIT` sigue significando lo mismo que en Sprint 1. **Ningún cálculo de dinero usa `paymentType`.**
 Los CHECK actuales se mantienen.
 
-**Datos de Sprint 1 [D2].** La migración rellena solo las columnas nuevas según `paymentType` (no toca ningún valor existente):
+**Datos de Sprint 1. Decidido: D2.** La migración rellena solo las columnas nuevas según `paymentType` (no toca ningún valor existente):
 `CREDIT → creditAmount`, `CASH → cashAmount`, `NEQUI`/`DAVIPLATA → transferAmount` + `transferMethod`.
-Alternativa: columnas nulas y `COALESCE(creditAmount, CASE …)`; evita el relleno pero deja dos representaciones para siempre.
-Recomiendo rellenar.
+Se descartó dejar columnas nulas con `COALESCE(creditAmount, CASE …)`: dejaba dos representaciones para siempre.
 
 Consecuencia: con `DEFAULT 0` y el CHECK de suma, **un código que no escriba las columnas nuevas falla**. Es deliberado,
 pero una rama anterior conectada a la base de desarrollo ya migrada no podrá fiar.
@@ -93,16 +130,22 @@ saldo = SUM(Sale.creditAmount  WHERE voidedAt IS NULL)
       - SUM(Payment.amount     WHERE voidedAt IS NULL)
 ```
 
-- En `lib/fiados.ts`, las cinco consultas de §1.2 pasan de `total` + `paymentType='CREDIT'` a `creditAmount` (`> 0` al listar).
+- **Una sola función (D3)**, en `lib/ledger.ts`, pura y sin Prisma. Devuelve el criterio para un alias de tabla escrito en el
+  código (nunca un dato del usuario):
+  ```ts
+  criterioFiado("s") // → { monto: 's."creditAmount"', condicion: 's."creditAmount" > 0' }
+  ```
+  Las cinco consultas de §1.2 de `lib/fiados.ts` y las nuevas de `/hoy` se arman con ella. "Anulada" sigue filtrándose aparte,
+  porque el historial muestra las anuladas. Ninguna otra parte del código decide qué es fiado.
 - `registerFiado` escribe además `creditAmount = total`.
 - En el historial del cliente, una venta mixta aparece como fiado por su parte fiada, con enlace al detalle de la venta.
 - `voidFiado` queda **solo** para fiados libres puros (sin items y `creditAmount = total`). Las demás ventas se anulan desde
   su detalle; si no, se anularían efectivo y stock desde una pantalla que no los muestra.
 
-**`/hoy` [D3].** Pediste no cambiarlo, pero sin tocar sus consultas mostraría mal el fiado apenas exista una venta mixta.
-Recomiendo un cambio **solo de consultas, sin cambio visual ni de significado**:
-"Vendí hoy" = Σ(`cashAmount` + `transferAmount`) (igual a lo que hoy significa: lo no fiado), "Fié hoy" = Σ `creditAmount`,
-"Me deben" = `portfolioSummary()`. La alternativa es no permitir venta mixta hasta Sprint 4.
+**`/hoy`. Decidido: D3.** Solo cambian las consultas, sin cambio visual ni de significado. Se mueven a una función de
+`lib/` (`resumenDeHoy(storeId, userId, role)`), porque la página no puede usar Prisma crudo:
+"Vendí hoy" = Σ(`cashAmount` + `transferAmount`) (lo que hoy significa: lo no fiado), "Fié hoy" = Σ del monto de
+`criterioFiado`, "Me deben" = `portfolioSummary()`.
 
 ### b) Tres cifras que no se confunden
 
@@ -121,36 +164,41 @@ Para un rango `[desde, hasta)` en hora de Bogotá, siempre por tienda:
 
 Ejemplo: venta de 15.000 (5.000 efectivo, 10.000 fiado) y luego abono de 4.000 → vendido 15.000, recibido 9.000, saldo 6.000.
 
-**[DECIDIR D7]** Para separar efectivo de transferencia en "dinero recibido" hace falta que el abono pregunte el medio
-(hoy siempre queda `CASH`). Recomiendo agregarlo en este sprint (paso 3): el campo ya existe y los abonos viejos seguirán
-como efectivo, sin forma de saber si lo fueron.
+**Decidido: D7.** El abono pregunta el medio, con **efectivo preseleccionado**; "Transferencia" pide el canal (Nequi,
+Daviplata o banco). `POST /api/abonos` acepta `method` opcional: `CASH` (por defecto), `NEQUI`, `DAVIPLATA`, `TRANSFER`;
+`OTHER` se rechaza. La columna ya existe (C1). Los abonos viejos siguen como efectivo, sin forma de saber si lo fueron.
 
-### c) Venta libre por valor — [DECIDIR D6]
+### c) Venta libre por valor — Decidido: D6
 
 **Se permite**: venta sin items, solo con el total (igual que el fiado de Sprint 1). No mueve stock, `totalCost = null`,
 admite nota, cualquier medio y venta mixta.
 
-No recomiendo mezclar en una misma venta productos y un valor libre: obligaría a `SaleItem.productId` nulo y a tratar
+No se mezclan en una misma venta productos y un valor libre: obligaría a `SaleItem.productId` nulo y a tratar
 líneas sin costo ni stock. Quien venda algo sin catalogar registra una segunda venta libre.
 
 El "Le fío" de la ficha sigue igual: es una venta libre 100 % fiada.
 
-### d) Catálogo mínimo — [DECIDIR D10]
+### d) Catálogo mínimo — Decidido: D10, D16
 
 Entra: crear producto (nombre, precio, unidad; costo y stock inicial opcionales), buscar, productos frecuentes,
-y editar nombre, precio, costo o desactivar (sin esto, un precio mal escrito no tiene arreglo).
+editar nombre, precio y costo, y **archivar** (desactivar, `isActive = false`; se puede reactivar). Nunca se borra.
 
 Queda para Sprint 3: categorías, fotos, entradas de mercancía posteriores, conteos y ajustes, mínimos, proveedores,
 código de barras, carga masiva.
 
-- **Solo OWNER** crea y edita (`product.write` ya es así). El EMPLOYEE vende lo que hay o usa venta libre.
+- Editar no altera ventas pasadas: nombre, unidad, precio y costo quedan como foto en cada línea.
+- Un producto archivado no sale en la venta ni en los frecuentes, y venderlo responde 422.
+- **Solo OWNER** crea, edita y archiva (`product.write` ya es así). El EMPLOYEE vende lo que hay o usa venta libre.
 - Nombre repetido: aviso, no bloqueo.
 - **Frecuentes**: los 8 productos activos con más líneas vendidas (no anuladas) en 30 días, completando por orden alfabético.
   Se calculan, no se guardan.
-- El stock inicial se guarda como una `StockEntry`, para lo cual `totalCost` y `unitCost` pasan a admitir `NULL`
-  (poner 0 diría que la mercancía fue gratis).
+- El stock inicial se guarda como una `StockEntry` y pone `trackStock = true` en la misma transacción.
+- **Costo opcional (D16)**: `StockEntry.totalCost` y `unitCost` pasan a admitir `NULL`; `Product.unitCost` y
+  `SaleItem.unitCost` ya lo admiten. Sin costo **nunca se guarda 0**: la línea queda "sin costo". Sprint 4 calcula la
+  ganancia **por línea**, excluye las que no tienen costo (y las ventas libres) y avisa cuánto quedó por fuera.
+  `Category.defaultMarginPct` no se usa (C3).
 
-### e) Cantidades y redondeo — [DECIDIR D9]
+### e) Cantidades y redondeo — Decidido: D9
 
 - `Product.unit`: `UNIDAD` | `LIBRA` | `KILO` (libra = 500 g). Se copia a `SaleItem.unit`.
 - Precio por unidad en pesos enteros. Cantidad `Decimal(12,3)`, mayor que 0; en `UNIDAD` debe ser entera.
@@ -169,10 +217,10 @@ código de barras, carga masiva.
 
 Las cinco filas son pruebas unitarias. Además un CHECK `subtotal = round(quantity * "unitPrice", 0)`.
 
-"Deme 2.000 de queso" (vender por plata) **no entra**: se registra como venta libre. Calcular la cantidad desde el valor
-exige decidir cómo cuadrar el redondeo.
+**Deuda explícita para Sprint 3**: venta por valor sobre un producto ("2.000 de azúcar"). Mientras tanto se registra como
+venta libre, que no descuenta stock.
 
-### f) Inventario — [DECIDIR D4, D5]
+### f) Inventario — Decidido: D4, D5
 
 | | Derivado de movimientos | Columna `Product.stock` |
 |---|---|---|
@@ -182,29 +230,33 @@ exige decidir cómo cuadrar el redondeo.
 | Descuadre | imposible | posible |
 | Costo de leer | una agregación | inmediato |
 
-**Recomendación: derivado**, la misma regla que el saldo. Al volumen de una tienda la agregación es barata
+**Decidido: derivado (D4)**, la misma regla que el saldo. Al volumen de una tienda la agregación es barata
 (índice `SaleItem(productId)`); si un día pesa, se agrega una columna recalculable. `Product.stock` queda **sin uso**
 (no se borra) y se documenta en el schema.
 
-- **[D5]** Un producto **sin ninguna `StockEntry` no lleva inventario**: no muestra stock ni advierte. Si no, todo producto
-  creado sin stock inicial advertiría en cada venta. Cuando lleva inventario, solo cuentan las ventas desde su primera entrada.
-  Un stock inicial de 0 es válido y activa el inventario (por eso el CHECK es `quantity >= 0`).
+- **Decidido: D5.** `Product.trackStock Boolean NOT NULL DEFAULT false`. Pasa a `true` al crear con stock inicial (0 incluido,
+  por eso el CHECK es `quantity >= 0`) o al registrar la primera entrada (Sprint 3 debe hacerlo en la misma transacción).
+  No se infiere de que haya o no entradas. Con `trackStock = false`: `stock = null` en la API y ninguna advertencia.
+- Con `trackStock`: `stock = Σ entradas no anuladas − Σ cantidades vendidas` en ventas no anuladas con `soldAt` desde la
+  primera entrada.
 - **Nunca se bloquea** una venta. La advertencia aparece en la línea al agregarla ("Quedan 2, vas a vender 3") y la
   respuesta de crear venta devuelve `warnings` con los que quedaron en negativo.
 - Con ventas simultáneas la advertencia previa puede estar desactualizada; la de la respuesta es la buena.
 
-### g) Precio, descuento y vuelto — [DECIDIR D8]
+### g) Precio, descuento y vuelto — Decidido: D8
 
 - `SaleItem` guarda `productName`, `unit`, `listPrice` (el del producto), `unitPrice` (el cobrado), `unitCost`, `subtotal`.
 - `Sale.discountAmount` (pesos enteros, por defecto 0): rebaja sobre el total. `total = Σ subtotales − discountAmount`.
 - **Solo OWNER** manda un `unitPrice` distinto del de lista o un descuento; un EMPLOYEE recibe 403. El servidor lo compara
   contra el producto (contrato en §2l): no confía en la pantalla.
-- Límites: precio > 0, `0 ≤ descuento < Σ subtotales`, total ≤ `MAX_AMOUNT`. Sin tope porcentual; la pantalla pide confirmar
+- `listPrice` (precio original) **se guarda siempre**, haya cambio o no.
+- Límites: precio > 0, `0 ≤ descuento ≤ Σ subtotales` y total > 0 (juntas, el descuento no puede igualar al subtotal),
+  total ≤ `MAX_AMOUNT` (D15). Sin tope porcentual; la pantalla pide confirmar
   si se rebaja más del 30 %. Se permite subir el precio. No hay descuento en venta libre.
 - `totalCost` = Σ costo × cantidad **solo si todas las líneas tienen costo**; si no, `null`. No se muestra una ganancia parcial.
 - **Vuelto**: se calcula en pantalla y **no se guarda**. `cashAmount` es lo que quedó pagando la venta, no el billete recibido.
 
-### h) Anulación — [DECIDIR D11]
+### h) Anulación — Decidido: D11
 
 Solo OWNER, motivo obligatorio. Anular es poner `voidedAt`, `voidedByUserId` y `voidReason`; nada más cambia.
 
@@ -216,7 +268,7 @@ Solo OWNER, motivo obligatorio. Anular es poner `voidedAt`, `voidedByUserId` y `
   Rosa: fiado 10.000, abonó 6.000, debe 4.000 → anular dejaría −6.000 → bloqueado; primero se anulan los abonos.
   Si además debiera otros 8.000 (saldo 12.000), se permite y queda debiendo 2.000.
 - Segunda anulación: 409 `ALREADY_VOIDED`. No hay anulación parcial ni "des-anular".
-- **[D11]** Sin límite de antigüedad; se revisa cuando exista el cierre de caja.
+- **Decidido: D11.** Sin límite de antigüedad.
 
 ### i) Atomicidad, idempotencia y viajes
 
@@ -240,17 +292,37 @@ Orden al crear: BEGIN → bloqueo del cliente (si hay fiado) → una lectura (cl
 
 Son presupuestos; las pruebas cuentan las consultas, como en `fiados.int.test.ts`.
 
-### j) Preparación para offline (no se implementa) — [DECIDIR D12]
+### j) Fecha de la venta y preparación para offline — Decidido: D12
 
-- **Carga autosuficiente**: `clientId`, líneas (`productId`, `quantity`, `listPrice`, `unitPrice`), descuento, montos por medio,
-  `customerId`, `total`. El servidor recalcula y, si no cuadra, rechaza en vez de "arreglar".
-- **Fechas**: `createdAt` la pone el servidor (es el `receivedAt` de D10, sin columna nueva). `soldAt` en Sprint 2 es
-  siempre `now()` del servidor y **se ignora cualquier fecha del cliente**.
-- Sprint 6: aceptar la fecha del dispositivo solo dentro de una ventana (propuesta: hasta 72 h antes y 5 min después de la
-  recepción); fuera de ella, usar la del servidor y marcar "llegó tarde" para el dueño. La fecha del cliente nunca es un
-  control de seguridad. La autoría de usuarios desactivados sigue §6.4 de `R2-AUTENTICACION.md`.
-- **Pendiente de Sprint 6**: una venta offline de un EMPLOYEE con un precio que ya cambió. No hay historial de precios;
-  la propuesta es aceptarla y marcarla para revisión.
+El offline (Sprint 6) no se implementa, pero la regla de fecha sí, para que la API ya la cumpla.
+
+| Columna en `Sale` | Contenido |
+|---|---|
+| `soldAt` (existe) | **fecha efectiva**: la que usan cifras, stock e historial |
+| `createdAt` (existe) | cuándo la recibió el servidor |
+| `occurredAtDevice DateTime?` (nueva) | la hora que declaró el dispositivo, tal cual, si es una fecha legible |
+| `dateNeedsReview Boolean NOT NULL DEFAULT false` (nueva) | marca "fecha por revisar" |
+
+La API acepta `occurredAt` opcional (ISO 8601). Con `ahora` = hora del servidor:
+
+| `occurredAt` | `soldAt` | `occurredAtDevice` | `dateNeedsReview` |
+|---|---|---|---|
+| ausente | ahora | null | false |
+| entre ahora − 72 h y ahora + 5 min (bordes incluidos) | `occurredAt` | `occurredAt` | false |
+| más viejo, o más de 5 min en el futuro | ahora | `occurredAt` | **true** |
+| ilegible | ahora | null | **true** |
+
+**La venta nunca se rechaza por la fecha**: el campo no produce 400. La regla es una función pura
+(`fechaEfectiva(occurredAt, ahora)`). El historial y el detalle muestran "Fecha por revisar" con la hora declarada.
+En Sprint 2 la pantalla no envía `occurredAt`.
+
+- **Prueba**: unitaria de la tabla completa, con los bordes (72 h exactas, 72 h y 1 s, +5 min, +5 min y 1 s); integración:
+  una venta con fecha de hace 10 días responde 201, queda con `soldAt` de hoy, la hora declarada intacta y la marca puesta.
+- **Riesgo aceptado**: dentro de la ventana, quien llame a la API puede fechar una venta hasta 72 h atrás y mover las
+  cifras de esos días. La fecha del cliente nunca es un control de seguridad (§6.4 de `R2-AUTENTICACION.md`).
+- **Carga autosuficiente** (para Sprint 6): `clientId`, líneas, descuento, montos por medio, `customerId`, `total`, `occurredAt`.
+- **Pendiente de Sprint 6**: una venta offline con un precio que ya cambió respondería `PRICE_CHANGED`. Habrá que aceptarla
+  y marcarla para revisión; no hay historial de precios.
 
 ### k) Permisos
 
@@ -262,7 +334,7 @@ Son presupuestos; las pruebas cuentan las consultas, como en `fiados.int.test.ts
 | `sale.price.override` (nueva) | sí | no | |
 | `sale.discount` (nueva) | sí | no | |
 | `product.read` | sí | sí | **sin costo** para EMPLOYEE |
-| `product.write` | sí | no | crear, editar, desactivar |
+| `product.write` | sí | no | crear, editar, archivar |
 | `stock.write` | sí | no | se exige si se manda stock inicial |
 | `stats.profit.read` | sí | no | gobierna `unitCost` y `totalCost` en las respuestas |
 
@@ -285,10 +357,12 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
   "transferMethod": null,
   "credit": "10000",
   "customerId": "…",
-  "note": null
+  "note": null,
+  "occurredAt": "2026-12-26T10:15:00-05:00"
 }
 ```
 - Con `items`, `amount` es el total que vio el usuario y debe coincidir con el calculado. Sin `items`, `amount` es el total.
+- `occurredAt` es opcional y nunca causa rechazo (§2j).
 - `cash`, `transfer`, `credit` y `discount` ausentes o `"0"` valen 0; si son mayores que 0 pasan por `parseAmount()`.
 - `listPrice` es el precio del producto que mostró la pantalla; `unitPrice`, el que se cobra.
   Si `listPrice` ya no es el del producto → 409 `PRICE_CHANGED` para cualquier rol (así una pantalla vieja no se convierte
@@ -299,13 +373,16 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
 30 por página, de la más reciente a la más vieja, con cursor por `(soldAt, id)` resuelto en SQL.
 `medio` significa "tiene algo de ese medio", así que una mixta sale en varios. Las anuladas salen marcadas.
 
-**`GET /api/ventas/[id]`** (`sale.read`): venta, líneas, montos, cliente, autor y anulación.
+**`GET /api/ventas/[id]`** (`sale.read`): venta, líneas, montos, cliente, autor, anulación y la marca de fecha.
+
+**`POST /api/abonos`** (`payment.create`): suma `method` opcional (§2b).
 
 **`POST /api/ventas/[id]/anular`** (`sale.void`): `{ "reason": "…" }` → `{ ok, balance? }`.
 
 **`GET /api/productos`** (`product.read`): `?q=&frecuentes=1` → `{ products: [{ id, name, unit, salePrice, stock|null }] }`.
 **`POST /api/productos`** (`product.write`): `{ clientId, name, salePrice, unit, unitCost?, initialStock? }`.
-**`PATCH /api/productos/[id]`** (`product.write`): `name`, `salePrice`, `unitCost`, `archived`.
+**`PATCH /api/productos/[id]`** (`product.write`): `name`, `salePrice`, `unitCost`, `archived`. No hay `DELETE`.
+`unit` no se edita: cambiaría el sentido del stock y del precio.
 
 | Código | HTTP | Cuándo |
 |---|---|---|
@@ -320,21 +397,28 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
 
 ### m) Pantallas (desde 320 px, botones ≥ 48 px)
 
-La barra inferior (Hoy, Fiados, Ventas) no cambia.
+**Navegación (D14)**: la barra inferior gana un botón destacado **Vender**, visible en todas las pantallas para ambos roles,
+que abre `/ventas/nueva`. Cuatro columnas caben en 320 px (80 px cada una).
+```
+[🏠 Hoy] [📒 Fiados] [ ＋ VENDER ] [💵 Ventas]
+```
+El enlace "Anotar venta" de `/hoy` no se toca; sigue llevando al historial.
 
 **`/ventas` — historial**
 ```
 Ventas
-[ ＋ Nueva venta            ]
 [Hoy] [Ayer] [7 días]  [Todo]
 ──────────────────────────────
 3:45 p. m.            $15.000
 Arroz, huevos…  Mixto · Rosa
 ──────────────────────────────
 2:10 p. m.     ~~$4.000~~  ANULADA
+──────────────────────────────
+1:05 p. m.             $2.000
+Venta por valor  ⚠ Fecha por revisar
 [ Ver más ]
 ```
-- Vacío: "Todavía no has anotado ventas" + botón. Carga: filas grises. Error: "No pudimos cargar tus ventas" + Reintentar.
+- Vacío: "Todavía no has anotado ventas. Toca Vender". Carga: filas grises. Error: "No pudimos cargar tus ventas" + Reintentar.
 
 **`/ventas/nueva`**
 ```
@@ -348,17 +432,18 @@ Los que más vendes
 2 × Huevo      $1.400  [−][＋]
 0,5 lb Queso   $3.500
  ⚠ Quedan 0, vas a vender 0,5
-[ Cobrar $4.900             ]
+[ 💵 Cobrar en efectivo $4.900 ]  ← guarda
+[ Otra forma de pago ]
+[ navegación ]
 ```
 - Tocar un producto `UNIDAD` suma 1. `LIBRA`/`KILO` abre una hoja con ¼, ½, 1 y otra cantidad.
 - Dueño: tocar la línea permite cambiar el precio; enlace "Hacer descuento".
 - Vacío: "Aún no tienes productos. Vende por valor o crea el primero". Carga: tarjetas grises. Error: la venta por valor
-  sigue disponible.
+  sigue disponible. Los dos botones de cobro quedan fijos encima de la navegación y solo se activan con total > 0.
 
-**Hoja "Cobrar"**
+**Hoja "Otra forma de pago"**
 ```
 Total $4.900
-[ 💵 Efectivo ]        ← guarda
 [ 📲 Nequi ] [ Daviplata ] [ Banco ]   ← guardan
 [ 📒 Fiado ]           ← pide cliente y guarda
   Pagó una parte y quedó debiendo ›
@@ -368,8 +453,12 @@ Total $4.900
 - Si total ≥ `SOFT_CONFIRM_AMOUNT`: "¿Seguro? Es una suma grande" (un toque más).
 - Mientras guarda, la hoja se bloquea; el `clientId` se reutiliza al reintentar. Error visible sin perder la venta.
 
-**Toques**: producto frecuente → Cobrar → Efectivo = **3**, contados desde `/ventas/nueva`. **[D14]** Desde otra pestaña son 5;
-recomiendo aceptarlo y no convertir `/ventas` en la pantalla de venta.
+**Toques (D14)**: **Vender** (1) → producto frecuente (2) → **Cobrar en efectivo** (3). Vale para productos por unidad y
+totales bajo `SOFT_CONFIRM_AMOUNT` (C8). "¿Con cuánto paga?" es opcional y se calcula en la misma pantalla.
+Al guardar: "Venta anotada: $4.900" y queda lista la siguiente.
+
+**Abono (D7)**: la hoja "Abonó" suma `[ Efectivo ✓ ] [ Transferencia ]`; con transferencia, `[ Nequi ] [ Daviplata ] [ Banco ]`.
+Con efectivo no añade toques.
 
 **`/ventas/[id]` — detalle**
 ```
@@ -383,10 +472,11 @@ Efectivo $5.000 · Fiado $10.000 (Rosa ›)
 ```
 - No existe / ajena: "No encontramos esa venta". Carga y error como arriba. Anular abre `VoidSheet` y recuerda cuánto devolver.
 
+- Con `dateNeedsReview`: "Fecha por revisar: el celular decía 12 dic, 9:00 a. m.".
+
 **Cómo alimenta `/hoy` (Sprint 4)**: con las columnas de §2a, las tres cifras de §2b salen con una agregación por rango.
-Sprint 4 decide cuál se llama "Vendí hoy". **[D13]** Filtrar `/hoy` por autor para el EMPLOYEE: recomiendo hacerlo en el paso 1,
-junto al cambio de D3, porque contradice lo ya decidido. Se filtrarían "Vendí", "Fié" y "Me abonaron"; "Me deben" sigue
-siendo de la tienda, porque el EMPLOYEE puede ver los saldos.
+Sprint 4 decide cuál se llama "Vendí hoy". **Decidido: D13.** Para el EMPLOYEE, "Vendí", "Fié" y "Me abonaron" se filtran por
+`createdByUserId`; "Me deben" sigue siendo de la tienda (C5). Ya no hay ganancia en `/hoy`.
 
 ### n) Migración
 
@@ -395,14 +485,20 @@ Dos migraciones, porque un valor de enum añadido no puede usarse hasta que su t
 1. `sprint2_ventas_enums`: `ALTER TYPE "PaymentType" ADD VALUE 'TRANSFER'` y `'MIXED'`; `CREATE TYPE "ProductUnit"`.
 2. `sprint2_ventas`:
    - `Sale`: tres montos, `transferMethod`, `discountAmount`; relleno (§2a); CHECK nuevos.
+   - `Sale`: `occurredAtDevice`, `dateNeedsReview` (§2j).
    - `SaleItem`: `productName`, `unit`, `listPrice`, `subtotal` (`NOT NULL`; la tabla debe estar vacía, se comprueba antes).
-   - `Product`: `unit` (por defecto `UNIDAD`), CHECK `salePrice > 0`, `unitCost >= 0`.
-   - `StockEntry`: `totalCost` y `unitCost` admiten `NULL`; CHECK `quantity >= 0`.
+   - `Product`: `unit` (por defecto `UNIDAD`), `trackStock` (por defecto `false`; la migración lo pone en `true`
+     en los productos que ya tengan entradas), CHECK `salePrice > 0`, `unitCost >= 0`.
+   - `StockEntry`: `totalCost` y `unitCost` admiten `NULL` (D16); CHECK `quantity >= 0` y
+     `(totalCost IS NULL) = (unitCost IS NULL)`.
+   - `Payment`: nada (C1).
+   - Comentarios de `Product.stock`, `Product.unitCost` y `Category.defaultMarginPct` en el schema.
 
 No borra ni reescribe datos existentes.
 
 **`down.sql`** (manual y con aprobación). **Aborta** si hay datos que no caben atrás: ventas `MIXED` o `TRANSFER`, con
-descuento, con líneas, productos en libra o kilo, o entradas sin costo. Si pasa: quita CHECK y columnas, restaura `NOT NULL`. PostgreSQL no permite
+descuento, con líneas, con hora de dispositivo o fecha por revisar, productos en libra o kilo, o entradas sin costo
+(restaurar `NOT NULL` nunca se hace rellenando 0). `trackStock` se puede soltar: se deduce de las entradas. Si pasa: quita CHECK y columnas, restaura `NOT NULL`. PostgreSQL no permite
 quitar un valor de un enum: hay que recrear `PaymentType` (soltando y recreando lo que dependa de la columna). Borra los dos
 registros de `_prisma_migrations`.
 
@@ -411,7 +507,7 @@ registros de `_prisma_migrations`.
 2. URL directa del `.env` (sin `-pooler`), host `ep-soft-flower`, pasada solo al comando; nunca impresa.
 3. `migrate status`: solo las dos nuevas pendientes.
 4. Chequeo de solo lectura: ventas por `paymentType`; `CREDIT` sin cliente (0); anuladas sin motivo (0);
-   filas en `SaleItem`, `StockEntry`, `Product`; `Product.stock <> 0`; precios ≤ 0.
+   filas en `SaleItem`, `StockEntry`, `Product`; `Product.stock <> 0`; precios ≤ 0; cantidades < 0 en `StockEntry`.
 5. Conteos, huellas y saldo por cliente **antes**.
 6. Solo `migrate deploy`. Nunca `db push`, `migrate dev` ni `reset`.
 7. Repetir conteos y saldos: deben ser idénticos. Verificar `pg_constraint`.
@@ -424,18 +520,26 @@ compara contra `public` filtrando a mano las migraciones posteriores (por `voidR
 
 ### o) Pruebas
 
-Unitarias: redondeo (tabla de §2e) · suma de medios · `paymentType` derivado de los montos · saldo con ventas mixtas y
+Unitarias: `criterioFiado` · `fechaEfectiva` (§2j) · redondeo (tabla de §2e) · suma de medios · `paymentType` derivado de los montos · saldo con ventas mixtas y
 anuladas · las tres cifras con el ejemplo de §2b · límites de día en Bogotá (23:59 / 00:00) · matriz de permisos ·
-validadores (cantidad entera en `UNIDAD`, subtotal 0, descuento ≥ subtotal).
+validadores (cantidad entera en `UNIDAD`, subtotal 0, descuento > subtotal, total 0).
 
 Integración (sesiones sintéticas con `signToken` + `route()`, como `session` y `fiados`):
 - Aislamiento: producto, cliente y venta de otra tienda → mismo cuerpo que inexistente; FK de `SaleItem` cruzada.
 - Idempotencia: mismo `clientId` dos veces y en paralelo → una venta, stock bajado una vez.
 - Concurrencia: venta fiada vs abono, vs archivar y vs anulación; dos anulaciones → una gana.
-- Stock: negativo permitido con `warnings`; anular lo devuelve; producto sin inventario no advierte; dos ventas simultáneas.
+- Stock: negativo permitido con `warnings`; anular lo devuelve; `trackStock = false` no advierte aunque venda de más;
+  stock inicial 0 sí advierte; dos ventas simultáneas.
+- Costo (D16): producto y entrada sin costo se guardan con `NULL`, no 0; la línea y `totalCost` quedan `NULL`; cambiar el
+  costo del producto no altera líneas pasadas; el CHECK rechaza una entrada con solo uno de los dos costos.
+- Fecha (§2j): nunca 400 ni rechazo; columnas y marca según la tabla.
+- Abono: sin `method` queda `CASH`; cada canal se guarda; `OTHER` se rechaza.
+- `/hoy`: el EMPLOYEE ve solo lo suyo (D13).
+- Archivar: no se vende ni sale en frecuentes; no existe `DELETE`.
 - Anulación con abonos: bloqueada y permitida (los dos casos de §2h).
 - EMPLOYEE: sin precio, descuento, producto ni anulación; solo ve lo suyo; ninguna respuesta trae costo.
-- CHECK de la BD con inserciones directas que los violen. Migración up/down/up y aborto del down.
+- CHECK de la BD con inserciones directas que los violen. Migración up/down/up y aborto del down (incluido: con una entrada sin costo aborta sin
+  cambiar nada).
 - Atomicidad: si falla una línea no queda venta. Conteo de viajes por operación.
 - Origin ausente o ajeno → 403; `route-coverage.test.ts` cubre las rutas nuevas.
 
@@ -447,72 +551,84 @@ Integración (sesiones sintéticas con `signToken` + `route()`, como `session` y
 | Cierre de caja | sprint posterior; aquí solo se guardan los datos |
 | Recibo impreso o por WhatsApp | no afecta el registro |
 | Offline, `/api/sync` | Sprint 6 |
-| Varios canales de transferencia en una venta | ver D1 |
-| Vender por plata, gramos como unidad | §2e |
+| Varios canales de transferencia en una venta | D1 |
+| **Deuda Sprint 3**: venta por valor sobre un producto ("2.000 de azúcar") | D9 |
+| Gramos como unidad | §2e |
+| Activar inventario en un producto ya creado | llega con las entradas de Sprint 3 (C7) |
 | Categorías, entradas, ajustes, conteos | Sprint 3 |
 
 Riesgos: (1) con inventario derivado y sin ajustes hasta Sprint 3, un stock mal inicializado no se puede corregir;
 (2) ramas anteriores no podrán fiar contra la base ya migrada; (3) nada se ha probado en un celular real (igual que Sprint 1);
-(4) los montos `MAX_AMOUNT` y `SOFT_CONFIRM_AMOUNT` siguen marcados como provisionales en `lib/money.ts` **[D15]**.
+(4) cobrar en efectivo guarda sin paso de confirmación (D14) y un EMPLOYEE no puede anular: un toque de más lo
+corrige el dueño; (5) una venta con fecha declarada dentro de 72 h cambia cifras de días anteriores (§2j).
+
+**Decidido: D15.** `MAX_AMOUNT` $20.000.000 y `SOFT_CONFIRM_AMOUNT` $1.000.000 quedan confirmados; el paso 1 quita el
+comentario de "provisionales" en `lib/money.ts`.
 
 ---
 
 ## 3. Plan de implementación
 
-Orden estricto 1 → 5. Cada paso: rama `feat/sprint2-ventas`, commits pequeños, `typecheck`, `lint`, `test`, `build` y
-`test:integration` en verde, sin push.
+Orden estricto 1 → 5, en la rama `feat/sprint2-ventas` (desde la de este diseño). En cada commit: `typecheck`, `lint`, `test`
+y `build` en verde; al cerrar cada paso, `test:integration` completa. Sin push.
 
-### Paso 1 — Esquema y saldo
-Las dos migraciones y `down.sql`; `lib/fiados.ts` y `/hoy` pasan a `creditAmount` (D3, D13); ajustar pruebas.
-- **Acepta si**: up/down/up pasa; en dev conteos y saldos idénticos antes y después; todo Sprint 1 sigue en verde;
-  una venta mixta insertada a mano suma solo su parte fiada.
-- **Se puede probar**: fiar, abonar y anular como siempre.
-- **Prompt**: «Implementa el paso 1 de docs/SPRINT2-VENTAS.md (esquema, migraciones con down.sql, saldo sobre creditAmount,
-  consultas de /hoy). No apliques a dev sin mostrarme el chequeo previo. Sin push.»
+### Paso 1 — Esquema, criterio de fiado y `/hoy`
+Dos commits.
+- **1a**: las dos migraciones y `down.sql` (montos, `trackStock`, costo nullable, `occurredAtDevice`, `dateNeedsReview`);
+  `criterioFiado` en `lib/ledger.ts`; `lib/fiados.ts` y `resumenDeHoy` lo usan; `registerFiado` escribe `creditAmount`;
+  `POST /api/abonos` recibe y guarda `method` (sin migración); ajustar pruebas existentes.
+- **1b (commit aparte)**: filtro de `/hoy` para EMPLOYEE, con su prueba.
+- **Acepta si**: up → down → up pasa y el down aborta cuando debe; en dev, conteos y saldo por cliente idénticos antes y
+  después; Sprint 1 en verde; `/hoy` se ve igual y con datos solo de Sprint 1 muestra las mismas cifras al dueño.
+- **Pruebas**: `criterioFiado`; una venta mixta insertada a mano suma solo su parte fiada en ficha, lista, cartera y `/hoy`;
+  entrada sin costo aceptada con `NULL`; CHECK nuevos; abono con y sin `method`; `resumenDeHoy` de OWNER y EMPLOYEE.
+- **Se puede probar**: fiar, abonar y anular como siempre; entrar como empleado y ver `/hoy`.
+- **Prompt**: «Implementa el paso 1 de docs/SPRINT2-VENTAS.md en dos commits (1a y 1b). No apliques a dev sin mostrarme el
+  chequeo previo. Sin push.»
 
 ### Paso 2 — Lógica y rutas
-Funciones puras (redondeo, totales, medios), `lib/ventas.ts`, `lib/productos.ts`, validadores, permisos, rutas de §2l.
-- **Acepta si**: pasan las pruebas de §2o de creación, idempotencia, concurrencia, permisos, aislamiento y viajes.
+Funciones puras (redondeo, totales, medios, `paymentType`, `fechaEfectiva`), `lib/ventas.ts`, `lib/productos.ts`,
+validadores, permisos y rutas de §2l.
+- **Acepta si**: crear, anular y listar cumplen §2; ninguna venta se rechaza por fecha; sin costo nunca hay 0; el
+  EMPLOYEE no recibe costos; el conteo de viajes cumple §2i.
+- **Pruebas**: creación (libre, con productos, mixta), idempotencia, concurrencia, stock con y sin `trackStock`, costo,
+  fecha, anulación con abonos, archivar, permisos, aislamiento, Origin y cobertura de `route()`.
 - **Se puede probar**: crear productos y ventas por API.
 - **Prompt**: «Implementa el paso 2 de docs/SPRINT2-VENTAS.md. Primero las funciones puras con sus pruebas. Sin UI.»
 
-### Paso 3 — Pantalla de venta
-`/ventas/nueva`, hoja de cobro, venta libre, crear producto rápido, frecuentes, advertencias, confirmación de monto grande,
-medio en el abono (D7).
-- **Acepta si**: producto frecuente en 3 toques; las cuatro formas de cobro funcionan; se ve bien a 320 px; la revisas tú
-  en un celular.
-- **Se puede probar**: vender de principio a fin.
-- **Prompt**: «Implementa el paso 3 de docs/SPRINT2-VENTAS.md reutilizando AmountInput y BottomSheet. No toques el diseño de /hoy.»
+### Paso 3 — Vender y abonar
+Botón **Vender** en la navegación, `/ventas/nueva`, cobro en efectivo y "Otra forma de pago", venta libre, crear producto
+rápido, frecuentes, advertencias, confirmación de monto grande y medio en la hoja de abono.
+- **Acepta si**: Vender → producto → Cobrar en efectivo guarda en 3 toques (C8); las cuatro formas de cobro funcionan;
+  el abono en efectivo no suma toques; nada se tapa con la navegación a 320 px; lo revisas tú en un celular.
+- **Pruebas**: las de funciones puras de la pantalla (totales, vuelto, gramos a libra/kilo); guion manual de toques.
+- **Se puede probar**: vender y abonar de principio a fin.
+- **Prompt**: «Implementa el paso 3 de docs/SPRINT2-VENTAS.md reutilizando AmountInput y BottomSheet. No toques la página /hoy.»
 
-### Paso 4 — Historial, detalle y anulación
-`/ventas`, `/ventas/[id]`, filtros, cursor, anular, enlace desde la ficha del cliente.
-- **Acepta si**: el EMPLOYEE ve solo lo suyo y sin costo; anular devuelve stock y saldo; bloqueo con abonos.
+### Paso 4 — Historial, detalle, anulación y catálogo
+`/ventas`, `/ventas/[id]`, filtros, cursor, anular, enlace desde la ficha del cliente, editar y archivar productos, marca de
+fecha por revisar.
+- **Acepta si**: el EMPLOYEE ve solo lo suyo y sin costo; anular devuelve stock y saldo; bloqueo con abonos; editar un
+  producto no cambia ventas pasadas; una venta marcada se distingue en lista y detalle.
+- **Pruebas**: filtros y cursor en hora de Bogotá; 404 de venta ajena; editar y archivar no alteran líneas guardadas.
 - **Se puede probar**: corregir un error del día.
 - **Prompt**: «Implementa el paso 4 de docs/SPRINT2-VENTAS.md.»
 
 ### Paso 5 — Pulido y punta a punta
-Estados vacío, carga y error; recorrido completo por API; guion de prueba manual en celular; documento de cierre del sprint.
-- **Acepta si**: el recorrido (crear producto → vender mixto → abonar → anular) cuadra en las tres cifras; guion ejecutado.
+Estados vacío, carga y error; recorrido completo por API; guion de prueba manual en celular; documento de cierre.
+- **Acepta si**: crear producto (con y sin costo) → vender mixto → abonar por transferencia → anular cuadra en las tres
+  cifras y en stock; guion ejecutado.
+- **Pruebas**: ese recorrido como prueba de integración.
 - **Prompt**: «Implementa el paso 5 de docs/SPRINT2-VENTAS.md y anota lo que no se pudo verificar.»
 
 ---
 
-## 4. Decisiones pendientes
+## 4. Preguntas abiertas
 
-| # | Decisión | Recomendación | Porqué |
-|---|---|---|---|
-| D1 | Modelo de venta mixta | **C**: columnas en `Sale` | un CHECK garantiza la suma |
-| D2 | Datos viejos | rellenar columnas nuevas | una sola representación |
-| D3 | Tocar consultas de `/hoy` | sí, sin cambio visual | si no, el fiado sale mal |
-| D4 | Stock | derivado; `Product.stock` sin uso | sin descuadres; anular revierte solo |
-| D5 | Producto sin entradas | no lleva inventario | evita advertencias en todo |
-| D6 | Venta libre | sí, sin mezclarla con productos | no frena el arranque y simplifica las líneas |
-| D7 | Medio en el abono | agregarlo en este sprint | sin eso el efectivo recibido sale inflado |
-| D8 | Precio y descuento | por línea y sobre el total, sin tope | es el dueño; la pantalla confirma |
-| D9 | Unidades | unidad, libra, kilo; sin vender por plata | cubre lo común sin ambigüedad |
-| D10 | Catálogo mínimo | crear y editar, solo OWNER | un precio mal escrito debe poder corregirse |
-| D11 | Anular ventas viejas | sin límite | el cierre de caja aún no existe |
-| D12 | Fecha offline (Sprint 6) | ventana de 72 h y marca "llegó tarde" | el reloj del celular no es confiable |
-| D13 | `/hoy` del EMPLOYEE | filtrarlo en el paso 1 | hoy ve más de lo decidido |
-| D14 | Los 3 toques | desde `/ventas/nueva` | `/ventas` queda como historial |
-| D15 | Tope $20.000.000 y confirmación $1.000.000 | confirmarlos | siguen provisionales en el código |
+Ninguna bloquea el paso 1; si no hay respuesta, se sigue lo indicado.
+
+| # | Pregunta | Si no respondes |
+|---|---|---|
+| P1 | ¿El EMPLOYEE debe seguir viendo "Me deben en total" en `/hoy`? (C5) | se mantiene |
+| P2 | ¿Quieres activar inventario en un producto ya creado durante Sprint 2? (C7) | se espera a Sprint 3 |
+| P3 | ¿Se abandona del todo la ganancia estimada por margen de categoría? (C3); se necesita en Sprint 4 | sí, manda D16 |
