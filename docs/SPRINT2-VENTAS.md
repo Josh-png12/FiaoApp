@@ -24,13 +24,14 @@ La numeración de sprints de este documento (3 = catálogo, 4 = cifras, 6 = offl
 | D10 | Crear, editar y **archivar** productos, solo OWNER; nunca borrar. Editar no altera ventas pasadas. |
 | D11 | Anular no tiene límite de antigüedad. |
 | D12 | **Nunca se rechaza una venta por fecha.** Fuera de la ventana (72 h atrás, 5 min adelante) se usa la hora del servidor, se conserva la del dispositivo y se marca "fecha por revisar". |
-| D13 | El EMPLOYEE ve en `/hoy` solo su actividad, sin ganancia y **sin "Me deben en total"**: paso 1, commit aparte, con prueba. |
+| D13 | El EMPLOYEE ve en `/hoy` solo su actividad, sin ganancia y sin ningún total de deudas (P4): paso 1, commit aparte, con prueba. |
 | D14 | Los 3 toques se cuentan desde un botón **Vender** siempre visible en la navegación: Vender → producto → Cobrar en efectivo. |
 | D15 | Tope `MAX_AMOUNT` $20.000.000 y confirmación desde `SOFT_CONFIRM_AMOUNT` $1.000.000. |
 | D16 | El costo es opcional en `StockEntry` y en cada `SaleItem`. Sin costo no se asume 0: la línea queda "sin costo", y la ganancia de Sprint 4 la excluye y lo avisa. |
 | P1 | El EMPLOYEE **no** ve "Me deben en total" en `/hoy`; sí el saldo de cada cliente. El OWNER lo ve como hasta ahora. |
 | P2 | Acción **"Agregar stock"** (solo OWNER, costo opcional, cantidad > 0) para productos existentes y reposición; activa `trackStock`. La entrada se puede anular (solo OWNER, con motivo, append-only). |
 | P3 | Se abandona la ganancia estimada por margen de categoría. Las columnas quedan sin uso, como deuda; no se borran. |
+| P4 | El EMPLOYEE no ve **ningún total agregado de deudas** ni ganancia: ni en `/hoy`, ni en `/fiados`, ni en `GET /api/clientes`, donde el campo **se omite**. Sí ve el saldo de cada cliente. El OWNER no cambia. |
 
 ## Conflictos
 
@@ -42,11 +43,11 @@ Choques entre las decisiones y el código o entre sí. Cada uno dice cómo queda
 | C2 | D16 pide costo nullable en `SaleItem`: **`SaleItem.unitCost` ya lo es**, igual que `Product.unitCost` y `Sale.totalCost`. | Solo cambia `StockEntry`. |
 | C3 | D16 (sin costo, se excluye) contradice `Category.defaultMarginPct`, el comentario de `Product.unitCost` ("usar margen de categoría") y la especificación, que estiman la ganancia con ese margen. | **Decidido: P3.** Se abandona el margen de categoría. `Category.defaultMarginPct` queda sin uso como deuda (§p); el comentario del schema se corrige en el paso 1. |
 | C4 | D3 pide una sola función "usada por `/hoy`", pero el saldo se agrega **en SQL** y `app/` no puede usar Prisma crudo (regla de ESLint). | La función de `lib/ledger.ts` devuelve el criterio como fragmento SQL; la usa `lib/fiados.ts`, y `/hoy` obtiene sus cifras a través de `lib/`. |
-| C5 | D13 dice "solo su actividad", pero `/hoy` muestra "Me deben en total", que es de la tienda. El EMPLOYEE ya ve ese total en `/fiados`. | **Decidido: P1.** El EMPLOYEE no ve la tarjeta "Me deben en total"; es la única excepción a "sin cambio visual" (D3). El OWNER no nota nada. |
+| C5 | D13 dice "solo su actividad", pero `/hoy` muestra "Me deben en total", que es de la tienda. El EMPLOYEE ya ve ese total en `/fiados`. | **Decidido: P1.** El EMPLOYEE no ve la tarjeta "Me deben en total"; es una excepción a "sin cambio visual" (D3), ampliada por P4. El OWNER no nota nada. |
 | C6 | D14 agrega un botón a la navegación, que **también se ve en `/hoy`**, contra "sin cambio visual" (D3). | El cambio visual es de `app/(app)/layout.tsx`, no de la página `/hoy`; se hace en el paso 3. |
 | C7 | D5 dice que `trackStock` se activa "al registrar la primera entrada", pero **Sprint 2 no tiene forma de registrar entradas** a un producto existente (son de Sprint 3). | **Decidido: P2.** Sprint 2 incluye "Agregar stock" y anular una entrada (§2f, paso 2). |
 | C8 | D14 (3 toques) no puede cumplirse siempre: libra y kilo piden la cantidad, y un total ≥ $1.000.000 pide confirmación (D15). | Los 3 toques aplican a un producto frecuente por unidad y bajo ese monto. |
-| C9 | P1 oculta el total en `/hoy`, pero **`/fiados` muestra "Te deben en total"** al EMPLOYEE y `GET /api/clientes` devuelve ese resumen. | **Sin cambio** (la decisión habla de `/hoy`). Ver pregunta P4. |
+| C9 | P1 oculta el total en `/hoy`, pero **`/fiados` muestra "Te deben en total"** al EMPLOYEE y `GET /api/clientes` devuelve ese resumen. | **Decidido: P4.** Se omite en las tres superficies (paso 1, commit 1b). |
 | C10 | P2 pide un permiso nuevo, pero **`stock.write` ya existe** (solo OWNER) para entradas. | Agregar usa `stock.write`; el permiso nuevo es `stock.void`. |
 | C11 | Anular "con motivo" y con autoría, pero **`StockEntry` no tiene `voidReason` ni `createdByUserId`**. | Se agregan en las migraciones del paso 1. |
 | C12 | P2 exige cantidad > 0, pero crear con stock inicial 0 debe activar el inventario (D5). | Con inicial 0 no se crea entrada. La fecha desde la que se cuentan ventas va en `Product.trackStockSince`, no en la primera entrada. |
@@ -249,6 +250,22 @@ venta libre, que no descuenta stock.
 - Con `trackStock`: `stock = Σ entradas no anuladas − Σ cantidades vendidas` en ventas no anuladas con
   `soldAt >= trackStockSince`. La fecha es fija: anular una entrada no la mueve.
 
+**Cómo usa el cálculo `trackStockSince`** (es el corte; no hay columna de stock que actualizar):
+
+```
+stock = SUM(StockEntry.quantity  del producto, voidedAt IS NULL)
+      - SUM(SaleItem.quantity    del producto, de ventas con voidedAt IS NULL y soldAt >= trackStockSince)
+```
+
+| Caso con ventas anteriores a la activación | Efecto en el stock |
+|---|---|
+| Producto con ventas previas que se activa | no descuentan; arranca en lo que se diga que hay ahora |
+| Anular después una venta anterior | ninguno: nunca se había descontado |
+| Venta que llega tarde con `soldAt` anterior al corte (D12) | no descuenta: se entiende que el conteo ya la reflejaba |
+| Celular con la hora atrasada, dentro de las 72 h | una venta hecha **después** del conteo puede quedar antes del corte y no descontar (riesgo aceptado) |
+
+El historial, el dinero y el fiado de esas ventas no cambian: `trackStockSince` solo afecta al stock.
+
 **Agregar stock (Decidido: P2)**, solo OWNER:
 - `quantity > 0` (entera en `UNIDAD`), `totalCost` opcional (lo que costó el lote; `unitCost = totalCost / quantity`,
   4 decimales). Sin costo, ambos `NULL`.
@@ -359,6 +376,7 @@ En Sprint 2 la pantalla no envía `occurredAt`.
 | `stock.write` | sí | no | ya existe: stock inicial, agregar stock y ver entradas |
 | `stock.void` (nueva) | sí | no | anular una entrada |
 | `stats.profit.read` | sí | no | gobierna `unitCost` y `totalCost` en las respuestas |
+| `debt.summary.read` (nueva) | sí | no | total de deudas y número de deudores (P4) |
 
 Costo y ganancia se **omiten en el servidor**, no solo en la pantalla.
 
@@ -513,7 +531,14 @@ Efectivo $5.000 · Fiado $10.000 (Rosa ›)
 
 **Cómo alimenta `/hoy` (Sprint 4)**: con las columnas de §2a, las tres cifras de §2b salen con una agregación por rango.
 Sprint 4 decide cuál se llama "Vendí hoy". **Decidido: D13.** Para el EMPLOYEE, "Vendí", "Fié" y "Me abonaron" se filtran por
-`createdByUserId`; "Me deben" sigue siendo de la tienda (C5). Ya no hay ganancia en `/hoy`.
+`createdByUserId`, y no existe la tarjeta "Me deben en total" (P1). `/hoy` no muestra ganancia.
+
+**Totales de deuda (P4)**: con `debt.summary.read` como única regla,
+- `/hoy` y `/fiados` no dibujan la tarjeta del total para el EMPLOYEE; los saldos por cliente siguen en la lista y la ficha.
+- `GET /api/clientes` **omite** `summary` (no lo manda en cero ni en `null`), también cuando la búsqueda no tiene resultados.
+- El servidor ni siquiera lo calcula: `listCustomers` recibe si debe incluirlo.
+
+Con los saldos individuales a la vista, el empleado podría sumarlos a mano; es consecuencia aceptada de la decisión.
 
 ### n) Migración
 
@@ -528,8 +553,10 @@ Dos migraciones, porque un valor de enum añadido no puede usarse hasta que su t
      activa ambos en los productos que ya tengan entradas, con la fecha de la primera), CHECK `salePrice > 0`, `unitCost >= 0`.
    - `StockEntry`: `totalCost` y `unitCost` admiten `NULL` (D16); CHECK de cantidad (abajo) y
      `(totalCost IS NULL) = (unitCost IS NULL)`.
-   - `StockEntry`: `createdByUserId` (FK compuesta a `User`) y `voidReason`, con los CHECK de autoría y motivo como en
-     `Sale`. El CHECK de cantidad queda en `quantity > 0` (C11, C12).
+   - `StockEntry`: nuevas `createdByUserId` (FK compuesta `(createdByUserId, storeId)`) y `voidReason`. `voidedAt`,
+     `voidedByUserId`, su FK compuesta y `StockEntry_void_pair_chk` **ya existen**. Se agregan
+     `StockEntry_void_reason_chk` (igual que en `Sale`: con `voidedAt`, motivo de 3 a 200; sin él, nulo), que con el
+     anterior hace que los tres vayan juntos, y `StockEntry_created_by_required_chk`. Cantidad: `quantity > 0` (C11, C12).
    - `Payment`: nada (C1).
    - Comentarios de `Product.stock`, `Product.unitCost` y `Category.defaultMarginPct` en el schema.
 
@@ -579,7 +606,8 @@ Integración (sesiones sintéticas con `signToken` + `route()`, como `session` y
   costo; cantidad 0 o negativa rechazada; mismo `clientId` no duplica.
 - Anular entrada: baja el stock (puede quedar negativo); motivo obligatorio; segunda vez 409; no cambia ventas ni
   `trackStockSince`; EMPLOYEE 403; de otra tienda 404.
-- `/hoy` (P1): para el EMPLOYEE el resumen no trae el total; para el OWNER es igual que antes.
+- Totales de deuda (P4), con OWNER y EMPLOYEE de dos tiendas, en `/hoy` (`resumenDeHoy`), `/fiados` (su carga de datos)
+  y `GET /api/clientes` (con y sin resultados): el EMPLOYEE no recibe la clave; el OWNER recibe solo lo de su tienda.
 - Anulación con abonos: bloqueada y permitida (los dos casos de §2h).
 - EMPLOYEE: sin precio, descuento, producto ni anulación; solo ve lo suyo; ninguna respuesta trae costo.
 - CHECK de la BD con inserciones directas que los violen. Migración up/down/up y aborto del down (incluido: con una entrada sin costo aborta sin
@@ -623,14 +651,19 @@ Dos commits.
 - **1a**: las dos migraciones y `down.sql` (montos, `trackStock` y `trackStockSince`, costo nullable,
   autor y motivo en `StockEntry`, `occurredAtDevice`, `dateNeedsReview`);
   `criterioFiado` en `lib/ledger.ts`; `lib/fiados.ts` y `resumenDeHoy` lo usan; `registerFiado` escribe `creditAmount`;
-  `POST /api/abonos` recibe y guarda `method` (sin migración); ajustar pruebas existentes.
-- **1b (commit aparte)**: `/hoy` para EMPLOYEE: solo su actividad y **sin la tarjeta "Me deben en total"**, con su prueba.
+  `POST /api/abonos` recibe y guarda `method` (sin migración); `stock.void` (solo OWNER) en la matriz y en
+  `permissions.test.ts` (`stock.write` ya es solo OWNER); `storeDb.stockEntry.void` pasa a recibir el motivo; ajustar
+  pruebas existentes (las que crean `StockEntry` sin autor o anulada sin motivo).
+- **1b (commit aparte)**: permiso `debt.summary.read`; `/hoy` del EMPLOYEE solo con su actividad; total de deudas omitido
+  en `/hoy`, `/fiados` y `GET /api/clientes`, con sus pruebas.
 - **Acepta si**: up → down → up pasa y el down aborta cuando debe; en dev, conteos y saldo por cliente idénticos antes y
   después; Sprint 1 en verde; el OWNER ve `/hoy` igual y, con datos solo de Sprint 1, con las mismas cifras.
-  **De 1b**: el EMPLOYEE ve solo lo que él registró y no ve el total (ni el servidor lo consulta); sigue viendo el saldo
-  de cada cliente en `/fiados`.
+  **De 1b**: el EMPLOYEE ve en `/hoy` solo lo que él registró y **ningún total de deudas** en las tres superficies (el API
+  omite la clave y el servidor no la calcula); sigue viendo el saldo de cada cliente; el OWNER no cambia.
 - **Pruebas**: `criterioFiado`; una venta mixta insertada a mano suma solo su parte fiada en ficha, lista, cartera y `/hoy`;
-  entrada sin costo aceptada con `NULL`; CHECK nuevos; abono con y sin `method`; `resumenDeHoy` de OWNER y EMPLOYEE.
+  entrada sin costo aceptada con `NULL`; CHECK nuevos (incluidos autor, motivo y cantidad > 0, y FK cruzada de autor);
+  matriz con `stock.void`; abono con y sin `method`; las tres superficies con ambos roles y dos tiendas. La cobertura de
+  rutas no cambia hasta que existan rutas nuevas (paso 2).
 - **Se puede probar**: fiar, abonar y anular como siempre; entrar como empleado y ver `/hoy`.
 - **Prompt**: «Implementa el paso 1 de docs/SPRINT2-VENTAS.md en dos commits (1a y 1b). No apliques a dev sin mostrarme el
   chequeo previo. Sin push.»
@@ -639,7 +672,7 @@ Dos commits.
 **No cabe con holgura en una sesión** (dos módulos, unas diez rutas y sus pruebas, con una integración que ya tarda 11 min).
 Se parte en dos, cada una con su commit:
 
-**2a — Catálogo y stock**: `lib/productos.ts`, validadores, `stock.void`, crear, editar, archivar, listar, agregar stock,
+**2a — Catálogo y stock**: `lib/productos.ts`, validadores, crear, editar, archivar, listar, agregar stock,
 ver entradas y anular entrada.
 - **Acepta si**: se crea un producto con y sin stock y costo; "Agregar stock" activa `trackStock` y repone; anular una
   entrada exige motivo, es solo del OWNER y no borra nada; sin costo nunca hay 0; el EMPLOYEE no recibe costos.
@@ -685,8 +718,4 @@ Estados vacío, carga y error; recorrido completo por API; guion de prueba manua
 
 ## 4. Preguntas abiertas
 
-P1, P2 y P3 quedaron respondidas (ver "Decisiones aprobadas"). Queda una, que **no bloquea** ningún paso:
-
-| # | Pregunta | Si no respondes |
-|---|---|---|
-| P4 | ¿Ocultar también al EMPLOYEE "Te deben en total" en `/fiados` y en `GET /api/clientes`? (C9) | no se cambia |
+Ninguna: P1–P4 quedaron respondidas (ver "Decisiones aprobadas").
