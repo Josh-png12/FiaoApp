@@ -292,7 +292,7 @@ El historial, el dinero y el fiado de esas ventas no cambian: `trackStockSince` 
   total ≤ `MAX_AMOUNT` (D15). Sin tope porcentual; la pantalla pide confirmar
   si se rebaja más del 30 %. Se permite subir el precio. No hay descuento en venta libre.
 - `totalCost` = Σ costo × cantidad **solo si todas las líneas tienen costo**; si no, `null`. No se muestra una ganancia parcial.
-- **Vuelto**: se calcula en pantalla y **no se guarda**. `cashAmount` es lo que quedó pagando la venta, no el billete recibido.
+- **Vuelto**: en efectivo se **guarda primero** y el cambio se calcula después (`DISENO-VISUAL.md` §6). **No se guarda**. `cashAmount` es lo que quedó pagando la venta, no el billete recibido.
 
 ### h) Anulación — Decidido: D11
 
@@ -420,8 +420,8 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
 **`POST /api/ventas/[id]/anular`** (`sale.void`): `{ "reason": "…" }` → `{ ok, balance? }`.
 
 **`GET /api/productos`** (`product.read`): `?q=&frecuentes=1` → `{ products: [{ id, name, unit, salePrice, stock|null }] }`.
-**`POST /api/productos`** (`product.write`): `{ clientId, name, salePrice, unit, unitCost?, initialStock? }`.
-**`PATCH /api/productos/[id]`** (`product.write`): `name`, `salePrice`, `unitCost`, `archived`. No hay `DELETE`.
+**`POST /api/productos`** (`product.write`): `{ clientId, name, salePrice, unit, iconKey?, unitCost?, initialStock? }`.
+**`PATCH /api/productos/[id]`** (`product.write`): `name`, `salePrice`, `unitCost`, `iconKey`, `archived`. No hay `DELETE`.
 `unit` no se edita: cambiaría el sentido del stock y del precio.
 
 **`POST /api/productos/[id]/stock`** (`stock.write`): `{ clientId, quantity, totalCost? }` → 201
@@ -443,6 +443,8 @@ Agregar y anular son unos 5 viajes cada uno.
 | `RELATED_ENTITY_NOT_FOUND` | 422 | producto o cliente inexistente, ajeno o desactivado |
 
 ### m) Pantallas (desde 320 px, botones ≥ 48 px)
+
+El aspecto lo define `docs/DISENO-VISUAL.md`; aquí quedan el contenido y el comportamiento.
 
 **Navegación (D14)**: la barra inferior gana un botón destacado **Vender**, visible en todas las pantallas para ambos roles,
 que abre `/ventas/nueva`. Cuatro columnas caben en 320 px (80 px cada una).
@@ -494,15 +496,14 @@ Total $4.900
 [ 📲 Nequi ] [ Daviplata ] [ Banco ]   ← guardan
 [ 📒 Fiado ]           ← pide cliente y guarda
   Pagó una parte y quedó debiendo ›
-¿Con cuánto paga? (opcional)  → "Devuelve $100"
 ```
 - **Parte fiada**: "¿Cuánto pagó ya?" + medio + cliente; muestra "Queda debiendo $X".
 - Si total ≥ `SOFT_CONFIRM_AMOUNT`: "¿Seguro? Es una suma grande" (un toque más).
 - Mientras guarda, la hoja se bloquea; el `clientId` se reutiliza al reintentar. Error visible sin perder la venta.
 
 **Toques (D14)**: **Vender** (1) → producto frecuente (2) → **Cobrar en efectivo** (3). Vale para productos por unidad y
-totales bajo `SOFT_CONFIRM_AMOUNT` (C8). "¿Con cuánto paga?" es opcional y se calcula en la misma pantalla.
-Al guardar: "Venta anotada: $4.900" y queda lista la siguiente.
+totales bajo `SOFT_CONFIRM_AMOUNT` (C8). Al guardar aparece "Venta anotada" con
+"¿Con cuánto pagó?" (opcional) y **Listo**, que deja lista la siguiente.
 
 **Abono (D7)**: la hoja "Abonó" suma `[ Efectivo ✓ ] [ Transferencia ]`; con transferencia, `[ Nequi ] [ Daviplata ] [ Banco ]`.
 Con efectivo no añade toques.
@@ -549,7 +550,7 @@ Dos migraciones, porque un valor de enum añadido no puede usarse hasta que su t
    - `Sale`: tres montos, `transferMethod`, `discountAmount`; relleno (§2a); CHECK nuevos.
    - `Sale`: `occurredAtDevice`, `dateNeedsReview` (§2j).
    - `SaleItem`: `productName`, `unit`, `listPrice`, `subtotal` (`NOT NULL`; la tabla debe estar vacía, se comprueba antes).
-   - `Product`: `unit` (por defecto `UNIDAD`), `trackStock` (por defecto `false`) y `trackStockSince` (la migración
+   - `Product`: `iconKey` (texto, opcional; el dibujo), `unit` (por defecto `UNIDAD`), `trackStock` (por defecto `false`) y `trackStockSince` (la migración
      activa ambos en los productos que ya tengan entradas, con la fecha de la primera), CHECK `salePrice > 0`, `unitCost >= 0`.
    - `StockEntry`: `totalCost` y `unitCost` admiten `NULL` (D16); CHECK de cantidad (abajo) y
      `(totalCost IS NULL) = (unitCost IS NULL)`.
@@ -648,7 +649,7 @@ y `build` en verde; al cerrar cada paso, `test:integration` completa. Sin push.
 
 ### Paso 1 — Esquema, criterio de fiado y `/hoy`
 Dos commits.
-- **1a**: las dos migraciones y `down.sql` (montos, `trackStock` y `trackStockSince`, costo nullable,
+- **1a**: las dos migraciones y `down.sql` (montos, `trackStock` y `trackStockSince`, `iconKey`, costo nullable,
   autor y motivo en `StockEntry`, `occurredAtDevice`, `dateNeedsReview`);
   `criterioFiado` en `lib/ledger.ts`; `lib/fiados.ts` y `resumenDeHoy` lo usan; `registerFiado` escribe `creditAmount`;
   `POST /api/abonos` recibe y guarda `method` (sin migración); `stock.void` (solo OWNER) en la matriz y en
@@ -690,6 +691,8 @@ rutas de venta.
 **Se puede probar** al cerrar el paso: crear productos, reponer y vender por API.
 
 ### Paso 3 — Vender y abonar
+Incluye las fuentes, los colores, las formas y los 40 dibujos de `DISENO-VISUAL.md`. Por su tamaño conviene partirlo en
+base visual y dibujos, y luego pantallas.
 Botón **Vender** en la navegación, `/ventas/nueva`, cobro en efectivo y "Otra forma de pago", venta libre, crear producto
 rápido, frecuentes, advertencias, confirmación de monto grande y medio en la hoja de abono.
 - **Acepta si**: Vender → producto → Cobrar en efectivo guarda en 3 toques (C8); las cuatro formas de cobro funcionan;
