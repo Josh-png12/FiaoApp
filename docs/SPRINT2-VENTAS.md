@@ -743,9 +743,19 @@ Estados vacío, carga y error; recorrido completo por API; guion de prueba manua
 
 ### Paso 6 — Rediseño visual de las pantallas de Sprint 1
 El **último** del Sprint 2, antes del piloto. `/hoy`, `/fiados`, inicio de sesión y registro con `DISENO-VISUAL.md`.
-**Solo visual**: sin cambios de datos, permisos, rutas ni textos de dominio.
-- **Acepta si**: las pruebas pasan sin tocarlas y lo revisas tú en un celular.
-- **Prompt**: «Implementa el paso 6 de docs/SPRINT2-VENTAS.md. Solo visual.»
+Solo visual, **salvo los cambios de `/hoy` de abajo**: sin cambios de permisos ni de rutas.
+
+**Rediseño de `/hoy`** (pendiente de implementar en este paso):
+- **Tres cifras**: "Vendí" (todo lo vendido, **incluido lo fiado**), "Me entró" (efectivo + transferencias + abonos) y "Fié".
+  Son el "valor vendido", el "dinero recibido" y la parte fiada de §2b, del día en Bogotá. Cambia el significado actual de
+  "Vendí hoy" (hoy es solo lo no fiado) y "Me entró" reemplaza a "Me abonaron hoy": hay que ajustar `resumenDeHoy` y sus
+  pruebas. El EMPLOYEE las ve solo con lo que registró él (D13).
+- Si nadie debe, la tarjeta del total no muestra $0 en rojo: dice **"Nadie te debe"**. El EMPLOYEE sigue sin la tarjeta (P1).
+- El botón principal pasa a ser **"Vender"**.
+- El encabezado lleva el **nombre de la tienda**.
+
+- **Acepta si**: las pruebas pasan (solo se ajustan las de `/hoy`) y lo revisas tú en un celular.
+- **Prompt**: «Implementa el paso 6 de docs/SPRINT2-VENTAS.md.»
 
 ---
 

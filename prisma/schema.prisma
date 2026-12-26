@@ -228,7 +228,7 @@ model StockEntry {
   supplierId     String?
   supplier       Supplier? @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict, onUpdate: Restrict)
   quantity       Decimal   @db.Decimal(12, 3)
-  totalCost      Decimal?  @db.Decimal(12, 2) // null = sin costo (CHECK: va junto con unitCost)
+  totalCost      Decimal?  @db.Decimal(12, 2) // null = sin costo (CHECK: va junto con unitCost; ninguno es negativo)
   unitCost       Decimal?  @db.Decimal(12, 4) // totalCost / quantity, calculado al crear
   // Quién la registró. CHECK (NOT VALID si hay histórico sin autor) lo exige en filas nuevas.
   createdByUserId String?
