@@ -443,10 +443,14 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
 
 **`POST /api/ventas/[id]/anular`** (`sale.void`): `{ "reason": "…" }` → `{ ok, balance? }`.
 
-**`GET /api/productos`** (`product.read`): `?q=&frecuentes=1` → `{ products: [{ id, name, unit, salePrice, stock|null }] }`.
+**`GET /api/productos`** (`product.read`): `?q=&cursor=` (30 por página, por nombre) o `?frecuentes=1`; `?archivados=1` solo con
+`product.write` → `{ products: [{ id, name, unit, salePrice, iconKey, isActive, stock|null, unitCost? }], nextCursor }`.
+`unitCost` solo viaja con `stats.profit.read`.
 **`POST /api/productos`** (`product.write`): `{ clientId, name, salePrice, unit, iconKey?, unitCost?, initialStock? }`.
 **`PATCH /api/productos/[id]`** (`product.write`): `name`, `salePrice`, `unitCost`, `iconKey`, `archived`. No hay `DELETE`.
-`unit` no se edita: cambiaría el sentido del stock y del precio.
+`unit` solo se cambia si el producto **no tiene ventas ni entradas** (anuladas incluidas); si no, 409 `UNIT_LOCKED`.
+Crear y editar responden `{ ok, product, warnings }` (`DUPLICATE_NAME` avisa, no bloquea). Cantidad máxima por
+movimiento: 100.000.
 
 **`POST /api/productos/[id]/stock`** (`stock.write`): `{ clientId, quantity, totalCost? }` → 201
 `{ ok, created, entry, stock }`; el mismo `clientId` → 200 con la existente. Producto archivado: 422.
