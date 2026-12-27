@@ -42,7 +42,7 @@ export default function Producto({ nombre, precio, iconKey, cantidad, puesto, bl
             aria-label={`${nombre}: llevas ${cantidad}. Cambiar la cantidad`}
             className="absolute top-0 left-0.5 flex h-12 min-w-12 cursor-pointer items-center justify-center rounded-full"
           >
-            <span className="flex h-[38px] min-w-[38px] items-center justify-center rounded-full bg-base px-1 font-letrero text-[26px] font-normal text-white">
+            <span className="flex h-[38px] min-w-[38px] items-center justify-center rounded-full bg-zocalo px-1 font-letrero text-[26px] font-normal text-white">
               {cantidad}
             </span>
           </button>

@@ -1,0 +1,69 @@
+import Decimal from "decimal.js";
+import { describe, expect, it } from "vitest";
+import type { ApiResult } from "@/lib/api-client";
+import { saleSchema } from "@/lib/validators/venta";
+import { aplicarPrecios, cambio, cuerpoEfectivo, desenlace } from "./cobro";
+
+const huevo = { id: "h", name: "Huevo", salePrice: "700.00", iconKey: null, stock: null };
+const ID = "0f8b0f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
+
+describe("lo que se envía", () => {
+  it("con productos: pasa el validador de la API, precios en pesos enteros y sin redondear", () => {
+    const c = cuerpoEfectivo(ID, new Decimal(2100), [{ producto: huevo, cantidad: 3, subtotal: new Decimal(2100) }]);
+    expect(c).toEqual({ clientId: ID, items: [{ productId: "h", quantity: "3", listPrice: "700", unitPrice: "700" }], amount: "2100", cash: "2100" });
+    expect(saleSchema.safeParse(c).success).toBe(true);
+  });
+  it("por valor va sin items", () => {
+    const c = cuerpoEfectivo(ID, new Decimal(1399));
+    expect(c).toEqual({ clientId: ID, amount: "1399", cash: "1399" });
+    expect(saleSchema.safeParse(c).success).toBe(true);
+  });
+});
+
+const fallo = (status: number): ApiResult<{ sale?: unknown }> => ({ ok: false, status, code: "X", message: "x", sessionEnded: status === 401 });
+
+describe("qué significa la respuesta", () => {
+  it("guardada solo si el servidor devuelve la venta", () => {
+    expect(desenlace({ ok: true, status: 201, data: { sale: {} } }, false)).toBe("guardada");
+    expect(desenlace({ ok: true, status: 200, data: null }, false)).toBe("desconocida");
+  });
+  it.each([0, 408, 500, 502, 504])("%i: no se sabe", (s) => {
+    expect(desenlace(fallo(s), false)).toBe("desconocida");
+    expect(desenlace(fallo(s), true)).toBe("desconocida");
+  });
+  it.each([400, 409, 422])("%i: rechazo claro, también al reintentar", (s) => {
+    expect(desenlace(fallo(s), false)).toBe("rechazada");
+    expect(desenlace(fallo(s), true)).toBe("rechazada");
+  });
+  it("403 y 429 rechazan un primer intento, pero no aclaran uno anterior", () => {
+    for (const s of [403, 429]) {
+      expect(desenlace(fallo(s), false)).toBe("rechazada");
+      expect(desenlace(fallo(s), true)).toBe("desconocida");
+    }
+    expect(desenlace(fallo(401), true)).toBe("sesion");
+  });
+  it("precio cambiado: actualiza y dice cuál", () => {
+    const r = aplicarPrecios([huevo, { ...huevo, id: "p", name: "Pan" }], { products: [{ id: "h", name: "Huevo", salePrice: "800.00" }] });
+    expect(r.productos.map((p) => p.salePrice)).toEqual(["800.00", "700.00"]);
+    expect(r.mensaje).toBe("Cambió el precio: Huevo ahora vale $800. Revisa y vuelve a cobrar.");
+  });
+});
+
+describe("cambio", () => {
+  const c = (total: number, recibido: number) => {
+    const r = cambio(new Decimal(total), new Decimal(recibido));
+    return [r.estado, r.monto.toFixed(), r.piezas];
+  };
+  it("reparte el mayor primero", () => {
+    expect(c(7300, 10000)).toEqual(["devolver", "2700", [2000, 500, 200]]);
+    expect(c(500, 100000)).toEqual(["devolver", "99500", [50000, 20000, 20000, 5000, 2000, 2000, 500]]);
+  });
+  it("lo que no es múltiplo de $50 se devuelve hacia arriba", () => {
+    expect(c(1399, 2000)).toEqual(["devolver", "650", [500, 100, 50]]); // exacto serían 601
+    expect(c(49, 50)).toEqual(["devolver", "50", [50]]);
+  });
+  it("completo y faltante", () => {
+    expect(c(2000, 2000)).toEqual(["completo", "0", []]);
+    expect(c(7300, 5000)).toEqual(["falta", "2300", []]);
+  });
+});

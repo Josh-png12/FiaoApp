@@ -3,7 +3,8 @@
 // Vender: el estante o la calculadora arriba, y abajo (siempre a mano) el total.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import BottomSheet from "@/components/BottomSheet";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
 import Calculadora from "@/components/tienda/Calculadora";
 import Letrero from "@/components/tienda/Letrero";
@@ -23,11 +24,18 @@ import {
   valorDeLineas,
   type ProductoVenta,
 } from "@/lib/carrito";
-import { MAX_AMOUNT, formatCOP, money } from "@/lib/money";
+import { apiSend, goToLogin } from "@/lib/api-client";
+import { aplicarPrecios, cuerpoEfectivo, desenlace, type CuerpoVenta } from "@/lib/cobro";
+import { MAX_AMOUNT, SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
 import { pulsar, type Tecla } from "@/lib/teclado";
+import { uuidv4 } from "@/lib/uuid";
 import { VENTA_VACIA, claveDeVenta, leerVenta, type VentaGuardada } from "@/lib/venta-guardada";
 import CantidadSheet from "./CantidadSheet";
+import Listo, { type VentaHecha } from "./Listo";
 import NuevoProductoSheet from "./NuevoProductoSheet";
+
+/** Sin respuesta en este tiempo, no se sabe si quedó guardada. */
+const ESPERA_MS = 20_000;
 
 interface Props {
   tienda: string;
@@ -48,6 +56,11 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   const [cambiando, setCambiando] = useState<ProductoVenta | null>(null);
   const [creando, setCreando] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [sinSesion, setSinSesion] = useState(false);
+  const [hecha, setHecha] = useState<VentaHecha | null>(null);
+  const enCurso = useRef(false); // el estado llega tarde para un doble toque; esto no
 
   useEffect(() => setProductos(delServidor), [delServidor]);
 
@@ -72,12 +85,12 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
 
   // Si un producto del carrito ya no está en el estante, se saca y se avisa.
   useEffect(() => {
-    if (!cargada || falloAlCargar) return;
+    if (!cargada || falloAlCargar || venta.pendiente) return;
     const r = reconciliar(venta.carrito, productos);
     if (r.quitados === 0) return;
     setVenta((v) => ({ ...v, carrito: r.carrito }));
     setAviso("Quitamos de la venta un producto que ya no está en tu estante.");
-  }, [cargada, falloAlCargar, productos, venta.carrito]);
+  }, [cargada, falloAlCargar, productos, venta.carrito, venta.pendiente]);
 
   const porValor = venta.modo === "valor";
   const ls = lineas(productos, venta.carrito);
@@ -86,6 +99,9 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   const demasiado = valor.gt(MAX_AMOUNT);
   const avisos = porValor ? [] : avisosDeStock(ls);
   const visibles = filtrar(productos, busqueda);
+  const pendiente = venta.pendiente;
+  // Con un cobro en el aire o sin respuesta, la venta no se puede tocar.
+  const bloqueado = !cargada || enviando || pendiente !== null;
 
   const cambiar = (nueva: Partial<VentaGuardada>) => {
     setAviso("");
@@ -95,7 +111,67 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     setAviso("");
     setVenta((v) => ({ ...v, carrito: f(v.carrito) }));
   };
+  /** Se escribe de una vez (no en un efecto): debe quedar aunque se recargue o se salga mientras se envía. */
+  const guardarYa = (v: VentaGuardada, soloSiPendiente?: string) => {
+    try {
+      if (soloSiPendiente && leerVenta(window.sessionStorage.getItem(clave)).pendiente?.clientId !== soloSiPendiente) return;
+      window.sessionStorage.setItem(clave, JSON.stringify(v));
+    } catch {
+      // Sin almacenamiento se vende igual.
+    }
+  };
+
+  async function enviar(cuerpo: CuerpoVenta, esReintento: boolean) {
+    if (enCurso.current) return;
+    enCurso.current = true;
+    const conPendiente = { ...venta, pendiente: cuerpo };
+    guardarYa(conPendiente);
+    setVenta(conPendiente);
+    setEnviando(true);
+    setSinSesion(false);
+    setAviso("");
+
+    const r = await apiSend<{ sale: { total: string }; warnings?: VentaHecha["warnings"] }>("/api/ventas", "POST", cuerpo, ESPERA_MS);
+    const que = desenlace(r, esReintento);
+
+    if (que === "guardada" && r.ok) {
+      guardarYa(VENTA_VACIA, cuerpo.clientId);
+      setVenta(VENTA_VACIA);
+      setBusqueda("");
+      setHecha({ total: r.data.sale.total, warnings: r.data.warnings ?? [] });
+      router.refresh(); // existencias y frecuentes
+    } else if (que === "rechazada" && !r.ok) {
+      const libre = { ...venta, pendiente: null };
+      guardarYa(libre, cuerpo.clientId);
+      setVenta(libre);
+      if (r.code === "PRICE_CHANGED") {
+        const nuevo = aplicarPrecios(productos, r.details);
+        setProductos(nuevo.productos);
+        setAviso(nuevo.mensaje);
+      } else {
+        setAviso(r.message);
+      }
+      router.refresh();
+    } else if (que === "sesion") {
+      if (!esReintento) {
+        // No alcanzó a guardarse: no queda nada pendiente.
+        guardarYa({ ...venta, pendiente: null }, cuerpo.clientId);
+        goToLogin();
+      } else {
+        setSinSesion(true);
+      }
+    }
+    // "desconocida": se queda el pendiente tal cual.
+    enCurso.current = false;
+    setEnviando(false);
+  }
+
+  const cobrar = () => void enviar(cuerpoEfectivo(uuidv4(), valor, porValor ? undefined : ls), false);
+  const alTocarCobrar = () => (cobro.total.gte(SOFT_CONFIRM_AMOUNT) ? setConfirmando(true) : cobrar());
+
   const tecla = (t: Tecla) => setVenta((v) => ({ ...v, valor: pulsar(v.valor, t, MAX_AMOUNT.toNumber()) }));
+
+  if (hecha) return <Listo venta={hecha} onOtra={() => setHecha(null)} />;
 
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
@@ -110,6 +186,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
           color="rosa"
           corte="chico"
           contorno
+          disabled={bloqueado}
           onClick={() => cambiar({ modo: porValor ? "productos" : "valor" })}
           className="shrink-0 px-2.5 font-letrero text-[19px] font-normal whitespace-nowrap min-[360px]:px-4 min-[360px]:text-[21px]"
         >
@@ -118,8 +195,8 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
       </header>
 
       {porValor ? (
-        <main className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-2 pb-4">
-          <Calculadora valor={venta.valor} onTecla={tecla} />
+        <main className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-1 pb-[clamp(8px,1.9vh,16px)]">
+          <Calculadora valor={venta.valor} onTecla={tecla} bloqueado={bloqueado} />
         </main>
       ) : (
         <main className="min-h-0 flex-1 overflow-y-auto">
@@ -177,6 +254,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
                       iconKey={p.iconKey}
                       cantidad={venta.carrito[p.id] ?? 0}
                       puesto={f * 3 + i}
+                      bloqueado={bloqueado}
                       onAgregar={() => conCarrito((c) => agregar(c, p.id))}
                       onQuitar={() => conCarrito((c) => quitar(c, p.id))}
                       onCantidad={() => setCambiando(p)}
@@ -199,7 +277,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
       <Zocalo>
         <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:hidden">
           {aviso && <p className="leading-tight">{aviso}</p>}
-          {avisos.length > 0 && (
+          {!pendiente && avisos.length > 0 && (
             <ul className="max-h-20 overflow-y-auto leading-tight">
               {avisos.map((a) => (
                 <li key={a}>⚠ {a}</li>
@@ -207,18 +285,74 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             </ul>
           )}
         </div>
-        {valor.isZero() ? (
+        {pendiente ? (
+          <>
+            <div role="alert">
+              <p className="font-letrero text-[28px] leading-none font-normal">
+                {enviando ? "Guardando..." : "No sabemos si quedó guardada"}
+              </p>
+              <p className="mt-1 leading-tight">
+                {enviando
+                  ? `Venta de ${formatCOP(cobroEnEfectivo(money(pendiente.amount)).total)} en efectivo.`
+                  : sinSesion
+                    ? "Tu sesión terminó. Entra de nuevo y toca Reintentar."
+                    : `Venta de ${formatCOP(cobroEnEfectivo(money(pendiente.amount)).total)}. Revisa la señal y reintenta: no se anota dos veces.`}
+              </p>
+            </div>
+            <BotonCartulina
+              disabled={enviando}
+              onClick={sinSesion ? goToLogin : () => void enviar(pendiente, true)}
+              className="min-h-[66px] font-letrero text-[29px] font-normal"
+            >
+              {enviando ? "Guardando..." : sinSesion ? "Entrar" : "Reintentar"}
+            </BotonCartulina>
+          </>
+        ) : valor.isZero() ? (
           <p className="py-4 text-center font-letrero text-[28px] leading-none font-normal">
             {porValor ? "Escribe cuánto es" : "Toca lo que se lleva"}
           </p>
         ) : (
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[21px]">Son</span>
-            <span className="font-letrero text-[clamp(36px,13vw,50px)] leading-none font-normal">{formatCOP(cobro.total)}</span>
-          </div>
+          <>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[21px]">Son</span>
+              <span className="font-letrero text-[clamp(32px,min(13vw,7vh),50px)] leading-none font-normal">{formatCOP(cobro.total)}</span>
+            </div>
+            {cobro.rounding.gt(0) && (
+              <p className="-mt-1 text-right text-base leading-tight">
+                Vale {formatCOP(valor)}; en efectivo se cobra {formatCOP(cobro.total)}
+              </p>
+            )}
+            {demasiado ? (
+              <p role="alert">El valor máximo es {formatCOP(MAX_AMOUNT)}</p>
+            ) : (
+              <BotonCartulina disabled={bloqueado} onClick={alTocarCobrar} className="min-h-[clamp(52px,9vh,66px)] font-letrero text-[clamp(23px,7.4vw,29px)] font-normal">
+                {cobro.rounding.gt(0) ? `Cobrar ${formatCOP(cobro.total)} en efectivo` : "Cobrar en efectivo"}
+              </BotonCartulina>
+            )}
+          </>
         )}
-        {demasiado && <p role="alert">El valor máximo es {formatCOP(MAX_AMOUNT)}</p>}
       </Zocalo>
+
+      {confirmando && (
+        <BottomSheet title="¿Seguro?" onClose={() => setConfirmando(false)}>
+          <p className="mb-4 text-xl">
+            Es una suma grande: <span className="whitespace-nowrap">{formatCOP(cobro.total)}</span>
+          </p>
+          <button
+            type="button"
+            className="btn mb-3 border-2 border-texto bg-accion text-texto"
+            onClick={() => {
+              setConfirmando(false);
+              cobrar();
+            }}
+          >
+            Sí, cobrar en efectivo
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(false)}>
+            Revisar la venta
+          </button>
+        </BottomSheet>
+      )}
 
       {cambiando && (
         <CantidadSheet

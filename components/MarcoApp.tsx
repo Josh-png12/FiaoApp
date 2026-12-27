@@ -26,7 +26,7 @@ function Destino({ href, activo, icono, children }: { href: string; activo: bool
       className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-bold ${activo ? "text-texto" : "text-stone-500"}`}
     >
       {icono}
-      <span className={activo ? "border-b-[3px] border-base leading-tight" : "border-b-[3px] border-transparent leading-tight"}>{children}</span>
+      <span className={activo ? "border-b-[3px] border-zocalo leading-tight" : "border-b-[3px] border-transparent leading-tight"}>{children}</span>
     </Link>
   );
 }

@@ -3,6 +3,7 @@
 // Una clave por tienda y usuario. Lo que no se entienda se descarta: nunca rompe la pantalla.
 // =====================================================================
 import type { Carrito } from "@/lib/carrito";
+import type { CuerpoVenta } from "@/lib/cobro";
 
 const PREFIJO = "fiaoapp:venta:";
 export const claveDeVenta = (storeId: string, userId: string) => `${PREFIJO}${storeId}:${userId}`;
@@ -11,9 +12,11 @@ export interface VentaGuardada {
   modo: "productos" | "valor";
   carrito: Carrito;
   valor: number;
+  /** Cobro enviado del que no hay respuesta: solo se puede reintentar tal cual. */
+  pendiente: CuerpoVenta | null;
 }
 
-export const VENTA_VACIA: VentaGuardada = { modo: "productos", carrito: {}, valor: 0 };
+export const VENTA_VACIA: VentaGuardada = { modo: "productos", carrito: {}, valor: 0, pendiente: null };
 
 export type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
@@ -24,14 +27,19 @@ export function leerVenta(texto: string | null): VentaGuardada {
     const v = JSON.parse(texto ?? "null");
     if (!v || typeof v !== "object") return VENTA_VACIA;
     const carrito = Object.fromEntries(Object.entries(v.carrito ?? {}).filter(([, n]) => esEntero(n, 1))) as Carrito;
-    return { modo: v.modo === "valor" ? "valor" : "productos", carrito, valor: esEntero(v.valor, 0) ? v.valor : 0 };
+    const p = v.pendiente;
+    const pendiente = p && typeof p.clientId === "string" && typeof p.amount === "string" && /^[1-9]\d*$/.test(p.amount) ? (p as CuerpoVenta) : null;
+    return { modo: v.modo === "valor" ? "valor" : "productos", carrito, valor: esEntero(v.valor, 0) ? v.valor : 0, pendiente };
   } catch {
     return VENTA_VACIA;
   }
 }
 
-/** Al salir de la sesión: se borran las ventas a medio hacer de este navegador. */
+/**
+ * Al salir de la sesión: se borran las ventas a medio hacer de este navegador. Un cobro sin respuesta se conserva
+ * (solo lo ve el mismo usuario): si se borrara, al volver a anotarlo podría quedar dos veces.
+ */
 export function olvidarVentas(almacen: Almacen): void {
   const claves = Array.from({ length: almacen.length }, (_, i) => almacen.key(i)).filter((k): k is string => !!k?.startsWith(PREFIJO));
-  for (const k of claves) almacen.removeItem(k);
+  for (const k of claves) if (!leerVenta(almacen.getItem(k)).pendiente) almacen.removeItem(k);
 }

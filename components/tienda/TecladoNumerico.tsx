@@ -20,7 +20,7 @@ export default function TecladoNumerico({
           onClick={() => onTecla(t)}
           aria-label={t === "000" ? "Tres ceros" : undefined}
           className={`min-h-12 cursor-pointer rounded-[9px] font-extrabold disabled:opacity-60 ${
-            t === "Borrar" ? "bg-base text-[22px] text-white shadow-[0_5px_0_#7E130E]" : "bg-[#F1EFE8] text-[32px] text-texto shadow-[0_5px_0_#A9A69B]"
+            t === "Borrar" ? "bg-zocalo text-[22px] text-white shadow-[0_5px_0_#7E130E]" : "bg-[#F1EFE8] text-[32px] text-texto shadow-[0_5px_0_#A9A69B]"
           }`}
         >
           {t}

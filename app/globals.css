@@ -12,7 +12,7 @@
   --color-pared: #8ed6cb;
   --color-repisa: #0b5257;
   --color-repisa-borde: #10767a;
-  --color-base: #c4231c;
+  --color-zocalo: #c4231c; /* no llamarlo "base": text-base es un tamaño de letra */
   --color-accion: #edff3a;
   --color-transferencia: #ff9bc6;
   --color-cobrado: #095c31;

@@ -20,7 +20,7 @@ describe("venta guardada", () => {
     expect(new Set([claveDeVenta("a", "1"), claveDeVenta("a", "2"), claveDeVenta("b", "1")]).size).toBe(3);
   });
   it("lee lo que guardó", () => {
-    const v = { modo: "valor" as const, carrito: { h: 2 }, valor: 8500 };
+    const v = { modo: "valor" as const, carrito: { h: 2 }, valor: 8500, pendiente: { clientId: "x", amount: "8500", cash: "8500" } };
     expect(leerVenta(JSON.stringify(v))).toEqual(v);
   });
   it("descarta lo que no entiende", () => {
@@ -32,5 +32,11 @@ describe("venta guardada", () => {
     const s = almacen({ [claveDeVenta("a", "1")]: "{}", [claveDeVenta("b", "2")]: "{}", otra: "x" });
     olvidarVentas(s);
     expect([...s.datos.keys()]).toEqual(["otra"]);
+  });
+  it("un cobro sin respuesta no se borra al salir", () => {
+    const clave = claveDeVenta("a", "1");
+    const s = almacen({ [clave]: JSON.stringify({ pendiente: { clientId: "x", amount: "500", cash: "500" } }) });
+    olvidarVentas(s);
+    expect([...s.datos.keys()]).toEqual([clave]);
   });
 });

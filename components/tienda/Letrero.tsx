@@ -1,9 +1,9 @@
 // El nombre de la tienda, pintado como letrero.
 export default function Letrero({ nombre }: { nombre: string }) {
-  // Nombres largos bajan de tamaño y pueden usar dos líneas.
-  const tamano = nombre.length <= 11 ? "clamp(32px, 10.4vw, 40px)" : nombre.length <= 18 ? "clamp(26px, 8vw, 32px)" : "22px";
+  // El tamaño sale del ancho disponible (cqi) para que quepa en una línea; los nombres largos usan dos.
+  const tamano = `clamp(24px, ${(195 / Math.min(Math.max(nombre.length, 6), 14)).toFixed(1)}cqi, 40px)`;
   return (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-0 flex-1" style={{ containerType: "inline-size" }}>
       <h1
         className="m-0 line-clamp-2 origin-bottom-left -rotate-3 font-letrero font-normal break-words text-deuda"
         style={{ fontSize: tamano, lineHeight: 1.05 }}
