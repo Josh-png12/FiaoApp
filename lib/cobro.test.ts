@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
 import type { ApiResult } from "@/lib/api-client";
 import { saleSchema } from "@/lib/validators/venta";
-import { aplicarPrecios, cambio, comoSePaga, cuerpoVenta, desenlace, sugerenciasAbono, sugerenciasPago, totalDelCuerpo, type CuerpoVenta, type Pago } from "./cobro";
+import { aplicarPrecios, cambio, comoSePaga, cuerpoVenta, metodoAbono, desenlace, sugerenciasAbono, sugerenciasPago, totalDelCuerpo, type CuerpoVenta, type Pago } from "./cobro";
 
 const huevo = { id: "h", name: "Huevo", salePrice: "700.00", unit: "UNIDAD" as const, iconKey: null, stock: null };
 const ID = "0f8b0f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
@@ -135,5 +135,11 @@ describe("precio cambiado y descuento en el envío", () => {
     expect(c).toEqual({ clientId: ID, items: [{ productId: "prod1", quantity: "2", listPrice: "2800", unitPrice: "2500" }], discount: "500", amount: "4500", cash: "4500" });
     expect(saleSchema.safeParse(c).success).toBe(true);
     expect(cuerpoVenta(ID, new Decimal(5000), { tipo: "efectivo" }, [linea])).not.toHaveProperty("discount");
+  });
+});
+
+describe("medio del abono", () => {
+  it("efectivo es CASH; transferencia sin canal todavía no se puede guardar", () => {
+    expect((["efectivo", "NEQUI", "DAVIPLATA", "TRANSFER", null] as const).map(metodoAbono)).toEqual(["CASH", "NEQUI", "DAVIPLATA", "TRANSFER", null]);
   });
 });

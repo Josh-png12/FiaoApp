@@ -2,14 +2,12 @@
 
 // Efectivo o transferencia (y por dónde). Efectivo viene elegido: no suma toques.
 import { useEffect, useRef } from "react";
-import { CANALES } from "@/lib/cobro";
-import type { TransferMethod } from "@/lib/venta-calculo";
+import { CANALES, type Medio } from "@/lib/cobro";
 
-/** "efectivo", un canal, o null = eligió transferencia y falta decir por dónde. */
-export type Medio = "efectivo" | TransferMethod | null;
+export type { Medio };
 
 const opcion = (elegida: boolean, color: string) =>
-  `min-h-12 min-w-0 cursor-pointer rounded-[4px] border-2 border-texto px-1 text-base font-extrabold text-texto ${color} ${
+  `min-h-12 min-w-0 cursor-pointer rounded-[4px] border-2 border-texto px-0.5 text-[15px] font-extrabold text-texto ${color} ${
     elegida ? "outline-4 outline-texto outline-solid" : ""
   }`;
 
@@ -23,7 +21,7 @@ export default function ElegirCanal({ medio, onMedio }: { medio: Medio; onMedio:
   }, [porTransferencia]);
   return (
     <div ref={caja} className="flex scroll-mb-4 flex-col gap-3">
-      <div role="group" aria-label="Cómo paga" className="grid grid-cols-2 gap-2.5">
+      <div role="group" aria-label="Cómo paga" className="grid grid-cols-[1fr_1.4fr] gap-2.5">
         <button type="button" aria-pressed={!porTransferencia} onClick={() => onMedio("efectivo")} className={opcion(!porTransferencia, "bg-white")}>
           {!porTransferencia && "✓ "}Efectivo
         </button>
@@ -32,7 +30,7 @@ export default function ElegirCanal({ medio, onMedio }: { medio: Medio; onMedio:
         </button>
       </div>
       {porTransferencia && (
-        <div role="group" aria-label="Por dónde" className="grid grid-cols-3 gap-2.5">
+        <div role="group" aria-label="Por dónde" className="grid grid-cols-[1fr_1.3fr_1fr] gap-2.5">
           {CANALES.map((c) => (
             <button key={c.id} type="button" aria-pressed={medio === c.id} onClick={() => onMedio(c.id)} className={opcion(medio === c.id, "bg-white")}>
               {medio === c.id && "✓ "}

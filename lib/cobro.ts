@@ -29,6 +29,11 @@ export const CANALES: { id: TransferMethod; nombre: string }[] = [
 ];
 export const nombreCanal = (id: string | null | undefined): string => CANALES.find((c) => c.id === id)?.nombre ?? "transferencia";
 
+/** "efectivo", un canal, o null = eligió transferencia y falta decir por dónde. */
+export type Medio = "efectivo" | TransferMethod | null;
+/** El `method` que entiende la API de abonos; null = todavía no se puede guardar. */
+export const metodoAbono = (medio: Medio): "CASH" | TransferMethod | null => (medio === "efectivo" ? "CASH" : medio);
+
 export type Pago =
   | { tipo: "efectivo" }
   | { tipo: "transferencia"; canal: TransferMethod }

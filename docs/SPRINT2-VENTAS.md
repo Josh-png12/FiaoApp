@@ -804,3 +804,8 @@ Ninguna: P1–P4 quedaron respondidas (ver "Decisiones aprobadas").
 - Rebajar **más del 30 %** (línea o total) pide confirmar.
 - Si cambian las líneas, el descuento se quita y se avisa; con PRICE_CHANGED se quitan precios puestos y descuento.
 - El EMPLOYEE no ve los controles (y la API los rechaza). La venta por valor no lleva descuento.
+
+### Medio de pago en los abonos (hecho en 3c)
+
+La hoja de "Abonó" pregunta Efectivo (ya elegido; no suma toques) o Transferencia y por dónde. Se envía como `method`
+a `POST /api/abonos`, que ya lo aceptaba.

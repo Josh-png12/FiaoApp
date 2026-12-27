@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BottomSheet from "@/components/BottomSheet";
 import AmountInput from "@/components/AmountInput";
+import ElegirCanal from "@/components/venta/ElegirCanal";
 import { apiSend, goToLogin } from "@/lib/api-client";
+import { metodoAbono, nombreCanal, type Medio } from "@/lib/cobro";
 import { SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
 import { uuidv4 } from "@/lib/uuid";
 import { validateAmountString } from "@/lib/validators/amount";
@@ -26,6 +28,7 @@ export default function MovementSheet({ kind, customer, onClose }: Props) {
   const clientId = useRef(uuidv4());
   const [digits, setDigits] = useState("");
   const [note, setNote] = useState("");
+  const [medio, setMedio] = useState<Medio>("efectivo");
   const [confirmBig, setConfirmBig] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -48,13 +51,15 @@ export default function MovementSheet({ kind, customer, onClose }: Props) {
   else if (exceeds) fieldError = balance.gt(0) ? `Este cliente solo te debe ${formatCOP(balance)}` : "Este cliente no te debe nada";
 
   const nombre = customer.name;
+  const metodo = metodoAbono(medio);
   const summary = amount
     ? isFiado
       ? `Le vas a fiar ${formatCOP(amount)} a ${nombre}. Te deberá ${formatCOP(balance.plus(amount))}`
-      : `${nombre} te abona ${formatCOP(amount)}. Quedará debiendo ${formatCOP(balance.minus(amount))}`
+      : `${nombre} te abona ${formatCOP(amount)}${metodo === "CASH" ? " en efectivo" : metodo ? ` por ${nombreCanal(metodo)}` : ""}. Quedará debiendo ${formatCOP(balance.minus(amount))}`
     : "";
 
-  const canSave = !!amount && !fieldError && !sending;
+  const faltaCanal = !isFiado && metodo === null;
+  const canSave = !!amount && !fieldError && !sending && !faltaCanal;
 
   async function save() {
     if (!canSave || !amount) return;
@@ -68,6 +73,7 @@ export default function MovementSheet({ kind, customer, onClose }: Props) {
       customerId: customer.id,
       amount: amount.toFixed(0),
       note: note.trim() || undefined,
+      ...(isFiado ? {} : { method: metodo }),
       clientId: clientId.current,
     });
     if (r.ok) {
@@ -100,12 +106,30 @@ export default function MovementSheet({ kind, customer, onClose }: Props) {
         extraShortcut={!isFiado && balance.gt(0) ? { label: `Todo lo que debe (${formatCOP(balance)})`, digits: balance.toFixed(0) } : undefined}
       />
 
+      {!isFiado && (
+        <div className="mt-4">
+          <p className="mb-1 font-bold">¿Cómo te pagó?</p>
+          <ElegirCanal
+            medio={medio}
+            onMedio={(m) => {
+              setMedio(m);
+              setError("");
+            }}
+          />
+          {faltaCanal && (
+            <p role="status" className="mt-2 font-bold">
+              Toca Nequi, Daviplata o Banco
+            </p>
+          )}
+        </div>
+      )}
+
       <label className="mt-4 block">
         <span className="mb-1 block font-bold">Nota (opcional)</span>
         <input
           className="input-big"
           maxLength={200}
-          placeholder={isFiado ? "Ej: pan y leche" : "Ej: en efectivo"}
+          placeholder={isFiado ? "Ej: pan y leche" : "Ej: el resto el viernes"}
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
