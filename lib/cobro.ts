@@ -60,6 +60,24 @@ export function aplicarPrecios(productos: ProductoVenta[], detalles: unknown): {
   };
 }
 
+// ---------- Con qué pagó ----------
+const PAGOS_FIJOS = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
+const MULTIPLOS = [5000, 10000, 50000, 100000];
+export const MAX_SUGERENCIAS = 5;
+
+/**
+ * Con cuánto pudo pagar: los billetes (y la moneda de $1.000) y el total subido al SIGUIENTE múltiplo de 5, 10, 50 y
+ * 100 mil. Solo mayores que el total, sin repetir, de menor a mayor, máximo 5.
+ */
+export function sugerenciasPago(total: Decimal): number[] {
+  const t = total.toNumber(); // pesos enteros
+  const candidatos = [...PAGOS_FIJOS, ...MULTIPLOS.map((m) => (Math.floor(t / m) + 1) * m)];
+  return [...new Set(candidatos)]
+    .filter((v) => v > t)
+    .sort((a, b) => a - b)
+    .slice(0, MAX_SUGERENCIAS);
+}
+
 // ---------- Cambio ----------
 export interface Cambio {
   estado: "falta" | "completo" | "devolver";

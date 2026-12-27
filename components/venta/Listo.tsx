@@ -4,12 +4,17 @@
 import Decimal from "decimal.js";
 import { useEffect, useRef, useState } from "react";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
-import { Billete, BotonBillete } from "@/components/tienda/Billete";
+import { Billete, OpcionPago } from "@/components/tienda/Billete";
+import Calculadora from "@/components/tienda/Calculadora";
 import Moneda from "@/components/tienda/Moneda";
 import Zocalo from "@/components/tienda/Zocalo";
-import { BILLETES, colorBillete } from "@/lib/billetes";
-import { cambio } from "@/lib/cobro";
+import { colorBillete } from "@/lib/billetes";
+import { cambio, sugerenciasPago } from "@/lib/cobro";
 import { formatCOP } from "@/lib/money";
+import { pulsar } from "@/lib/teclado";
+
+/** Tope de lo que se puede escribir como recibido (no es un monto que se guarde). */
+const MAX_RECIBIDO = 100_000_000;
 
 export interface VentaHecha {
   total: string;
@@ -18,6 +23,10 @@ export interface VentaHecha {
 
 export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: () => void }) {
   const [recibido, setRecibido] = useState(0);
+  // Lo que se está escribiendo en "Otro valor"; null = no se está escribiendo.
+  const [escribiendo, setEscribiendo] = useState<number | null>(null);
+  const opciones = sugerenciasPago(new Decimal(venta.total));
+  const otroElegido = recibido > 0 && !opciones.includes(recibido);
   const desde = useRef(Date.now());
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -28,7 +37,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
   useEffect(() => {
     // Con llaves: en navegadores nuevos scrollIntoView devuelve una promesa, y React la tomaría como limpieza.
     tarjeta.current?.scrollIntoView({ block: "nearest" });
-  }, [recibido]);
+  }, [recibido, escribiendo]);
   const c = cambio(new Decimal(venta.total), new Decimal(recibido));
 
   return (
@@ -57,23 +66,62 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
           </ul>
         )}
 
-        <div className="flex min-h-12 items-center justify-between gap-2">
-          <h2 className="m-0 font-letrero text-[27px] leading-none font-normal">
-            {recibido ? `Te dio ${formatCOP(recibido)}` : "¿Con qué te pagó?"}
-          </h2>
-          {recibido > 0 && (
-            <BotonCartulina color="blanco" corte="chico" onClick={() => setRecibido(0)} className="px-4">
-              Borrar
-            </BotonCartulina>
-          )}
-        </div>
-        <div className="grid grid-cols-3 gap-2.5">
-          {BILLETES.map((b) => (
-            <BotonBillete key={b.valor} valor={b.valor} onTocar={() => setRecibido((r) => Math.min(r + b.valor, 100_000_000))} />
-          ))}
-        </div>
+        {escribiendo !== null ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 text-texto">
+            <div className="min-h-[340px] flex-1">
+              <Calculadora
+                titulo="¿Cuánto te dio?"
+                valor={escribiendo}
+                onTecla={(t) => setEscribiendo((v) => pulsar(v ?? 0, t, MAX_RECIBIDO))}
+              />
+            </div>
+            <div className="grid shrink-0 grid-cols-2 gap-2.5 pt-1">
+              <BotonCartulina color="blanco" corte="chico" onClick={() => setEscribiendo(null)} className="min-h-14 text-xl">
+                Volver
+              </BotonCartulina>
+              <BotonCartulina
+                corte="chico"
+                onClick={() => {
+                  setRecibido(escribiendo);
+                  setEscribiendo(null);
+                }}
+                className="min-h-14 font-letrero text-2xl font-normal"
+              >
+                Listo
+              </BotonCartulina>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex min-h-12 items-center justify-between gap-2">
+              <h2 className="m-0 font-letrero text-[27px] leading-none font-normal">
+                {recibido ? `Te dio ${formatCOP(recibido)}` : "¿Con qué te pagó?"}
+              </h2>
+              {recibido > 0 && (
+                <BotonCartulina color="blanco" corte="chico" onClick={() => setRecibido(0)} className="px-4">
+                  Borrar
+                </BotonCartulina>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {opciones.map((v) => (
+                <OpcionPago key={v} valor={v} elegida={recibido === v} onElegir={() => setRecibido(v)} />
+              ))}
+              <button
+                type="button"
+                aria-pressed={otroElegido}
+                onClick={() => setEscribiendo(otroElegido ? recibido : 0)}
+                className={`min-h-16 cursor-pointer rounded-[3px] border-2 border-dashed border-white px-1 text-[20px] leading-tight font-extrabold ${
+                  otroElegido ? "outline-4 outline-offset-2 outline-white outline-solid" : ""
+                }`}
+              >
+                Otro valor
+              </button>
+            </div>
+          </>
+        )}
 
-        {recibido > 0 && (
+        {escribiendo === null && recibido > 0 && (
           <section
             ref={tarjeta}
             aria-live="polite"

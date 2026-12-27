@@ -139,14 +139,20 @@ Tocar **Cobrar en efectivo** guarda la venta. Luego, sobre fondo cobrado:
 Cobraste en efectivo
 $7.300
 ¿Con qué te pagó?                [ Borrar ]
-[2.000] [5.000] [10.000]        ← billetes: se suman
-[20.000] [50.000] [100.000]
+[10.000] [20.000] [50.000]      ← se ELIGE una (reemplaza la anterior)
+[100.000] [ Otro valor ]
 ┌ Devuélvele              $2.700 ┐  ← amarillo
 └ [2.000] (500) (200)            ┘
 ▔▔▔ [ Otra venta ] ▔▔▔
 ```
-Se puede tocar **Otra venta** sin decir con cuánto pagó. El cambio **no se guarda**. Si lo recibido es menor: "Faltan $X";
-la venta ya quedó anotada.
+Se puede tocar **Otra venta** sin decir con cuánto pagó. Lo recibido y el cambio **no se guardan**.
+
+- **Sugerencias** (`sugerenciasPago`): 1.000, 2.000, 5.000, 10.000, 20.000, 50.000, 100.000 y el total subido al
+  siguiente múltiplo de 5.000, 10.000, 50.000 y 100.000; solo mayores que el total, sin repetir, de menor a mayor,
+  máximo 5. Lo que no existe como billete o moneda va en cartulina blanca.
+- Tocar una opción la **selecciona** (contorno, marca y `aria-pressed`); no suma.
+- **Otro valor** abre la calculadora con "¿Cuánto te dio?", "Volver" y "Listo". Queda "Te dio $X" y se puede corregir.
+- Menos que la venta: "Faltan $X", sin tono de error (la venta ya quedó anotada). Igual: "Está completo".
 
 Desglose: el mayor primero entre 100.000, 50.000, 20.000, 10.000, 5.000, 2.000 (billetes) y 1.000, 500, 200, 100, 50
 (monedas). Una venta 100 % en efectivo ya llega redondeada a $50, **hacia abajo** (`SPRINT2-VENTAS.md` §2e). Si el

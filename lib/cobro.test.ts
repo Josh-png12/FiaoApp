@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
 import type { ApiResult } from "@/lib/api-client";
 import { saleSchema } from "@/lib/validators/venta";
-import { aplicarPrecios, cambio, cuerpoEfectivo, desenlace } from "./cobro";
+import { aplicarPrecios, cambio, cuerpoEfectivo, desenlace, sugerenciasPago } from "./cobro";
 
 const huevo = { id: "h", name: "Huevo", salePrice: "700.00", iconKey: null, stock: null };
 const ID = "0f8b0f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
@@ -65,5 +65,20 @@ describe("cambio", () => {
   it("completo y faltante", () => {
     expect(c(2000, 2000)).toEqual(["completo", "0", []]);
     expect(c(7300, 5000)).toEqual(["falta", "2300", []]);
+  });
+});
+
+describe("con qué pagó", () => {
+  it.each([
+    [500, [1000, 2000, 5000, 10000, 20000]],
+    [7300, [10000, 20000, 50000, 100000]],
+    [23000, [25000, 30000, 50000, 100000]],
+    [120000, [125000, 130000, 150000, 200000]],
+    // Un total que ya es redondo no se sugiere a sí mismo.
+    [50000, [55000, 60000, 100000]],
+    // En el tope de una venta todavía se puede pagar de más.
+    [20_000_000, [20_005_000, 20_010_000, 20_050_000, 20_100_000]],
+  ])("%i", (total, esperado) => {
+    expect(sugerenciasPago(new Decimal(total))).toEqual(esperado);
   });
 });
