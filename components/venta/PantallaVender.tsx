@@ -3,6 +3,7 @@
 // Vender: el estante o la calculadora arriba, y abajo (siempre a mano) el total.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type Decimal from "decimal.js";
 import { useEffect, useRef, useState } from "react";
 import BottomSheet from "@/components/BottomSheet";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
@@ -25,19 +26,28 @@ import {
   type ProductoVenta,
 } from "@/lib/carrito";
 import { apiSend, goToLogin } from "@/lib/api-client";
-import { aplicarPrecios, cuerpoEfectivo, desenlace, type CuerpoVenta } from "@/lib/cobro";
+import { aplicarPrecios, comoSePaga, cuerpoVenta, desenlace, totalDelCuerpo, type CuerpoVenta, type Pago } from "@/lib/cobro";
 import { MAX_AMOUNT, SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
 import { pulsar, type Tecla } from "@/lib/teclado";
 import { uuidv4 } from "@/lib/uuid";
 import { VENTA_VACIA, claveDeVenta, leerVenta, type VentaGuardada } from "@/lib/venta-guardada";
 import CantidadSheet from "./CantidadSheet";
 import CuentaLineas from "./CuentaLineas";
+import Fiar from "./Fiar";
+import QuedoFiado from "./QuedoFiado";
+import Transferencia from "./Transferencia";
 import Listo, { type VentaHecha } from "./Listo";
 import NuevoProductoSheet from "./NuevoProductoSheet";
 import { useColumnas } from "./useColumnas";
 
 /** Sin respuesta en este tiempo, no se sabe si quedó guardada. */
 const ESPERA_MS = 20_000;
+
+const PAPEL_DE_CUADERNO: React.CSSProperties = {
+  backgroundColor: "#FCFDFF",
+  backgroundImage:
+    "linear-gradient(90deg, transparent 20px, #E8736D 20px, #E8736D 22px, transparent 22px), repeating-linear-gradient(180deg, transparent 0 12px, #BCD3F0 12px 14px)",
+};
 
 interface Props {
   tienda: string;
@@ -59,7 +69,9 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   const [creando, setCreando] = useState(false);
   const [aviso, setAviso] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
+  // El cobro que espera el "sí" por ser una suma grande.
+  const [porConfirmar, setPorConfirmar] = useState<{ boton: string; suma: Decimal; hacer: () => void } | null>(null);
+  const [vista, setVista] = useState<"venta" | "fiar" | "transferencia">("venta");
   const [sinSesion, setSinSesion] = useState(false);
   const [hecha, setHecha] = useState<VentaHecha | null>(null);
   const [refEstante, puestos] = useColumnas();
@@ -124,24 +136,25 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     }
   };
 
-  async function enviar(cuerpo: CuerpoVenta, esReintento: boolean) {
+  async function enviar(cuerpo: CuerpoVenta, esReintento: boolean, fiadoA = venta.fiadoA) {
     if (enCurso.current) return;
     enCurso.current = true;
-    const conPendiente = { ...venta, pendiente: cuerpo };
+    setVista("venta"); // lo que pase con este cobro se ve en la pantalla de vender
+    const conPendiente = { ...venta, pendiente: cuerpo, fiadoA };
     guardarYa(conPendiente);
     setVenta(conPendiente);
     setEnviando(true);
     setSinSesion(false);
     setAviso("");
 
-    const r = await apiSend<{ sale: { total: string }; warnings?: VentaHecha["warnings"] }>("/api/ventas", "POST", cuerpo, ESPERA_MS);
+    const r = await apiSend<{ sale: VentaHecha["sale"]; balance?: string; warnings?: VentaHecha["warnings"] }>("/api/ventas", "POST", cuerpo, ESPERA_MS);
     const que = desenlace(r, esReintento);
 
     if (que === "guardada" && r.ok) {
       guardarYa(VENTA_VACIA, cuerpo.clientId);
       setVenta(VENTA_VACIA);
       setBusqueda("");
-      setHecha({ total: r.data.sale.total, warnings: r.data.warnings ?? [] });
+      setHecha({ sale: r.data.sale, balance: r.data.balance, warnings: r.data.warnings ?? [] });
       router.refresh(); // existencias y frecuentes
     } else if (que === "rechazada" && !r.ok) {
       const libre = { ...venta, pendiente: null };
@@ -169,8 +182,14 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     setEnviando(false);
   }
 
-  const cobrar = () => void enviar(cuerpoEfectivo(uuidv4(), valor, porValor ? undefined : ls), false);
-  const alTocarCobrar = () => (cobro.total.gte(SOFT_CONFIRM_AMOUNT) ? setConfirmando(true) : cobrar());
+  /** Un identificador nuevo por intento; los reintentos reusan el cuerpo pendiente. */
+  const cobrar = (pago: Pago, fiadoA?: string) => {
+    const suma = pago.tipo === "efectivo" ? cobro.total : valor;
+    const hacer = () => void enviar(cuerpoVenta(uuidv4(), valor, pago, porValor ? undefined : ls), false, fiadoA);
+    if (suma.lt(SOFT_CONFIRM_AMOUNT)) return hacer();
+    const boton = pago.tipo === "efectivo" ? "Sí, cobrar en efectivo" : pago.tipo === "fiado" ? "Sí, fiar" : "Sí, me pagó por transferencia";
+    setPorConfirmar({ boton, suma, hacer });
+  };
 
   const tecla = (t: Tecla) => setVenta((v) => ({ ...v, valor: pulsar(v.valor, t, MAX_AMOUNT.toNumber()) }));
 
@@ -179,7 +198,52 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     if (e.key === "Enter" && e.repeat) e.preventDefault();
   };
 
-  if (hecha) return <Listo venta={hecha} onOtra={() => setHecha(null)} />;
+  if (hecha) {
+    const Fin = Number(hecha.sale.credit) > 0 ? QuedoFiado : Listo;
+    return <Fin venta={hecha} onOtra={() => setHecha(null)} />;
+  }
+
+  const confirmar = porConfirmar && (
+    <BottomSheet tienda title="¿Seguro?" onClose={() => setPorConfirmar(null)}>
+      <p className="mb-4 text-xl">
+        Es una suma grande: <span className="whitespace-nowrap">{formatCOP(porConfirmar.suma)}</span>
+      </p>
+      <BotonCartulina
+        contorno
+        className="mb-3 min-h-16 w-full font-letrero text-2xl font-normal"
+        onClick={() => {
+          setPorConfirmar(null);
+          porConfirmar.hacer();
+        }}
+      >
+        {porConfirmar.boton}
+      </BotonCartulina>
+      <BotonCartulina color="blanco" contorno corte="chico" className="min-h-14 w-full text-xl" onClick={() => setPorConfirmar(null)}>
+        Revisar la venta
+      </BotonCartulina>
+    </BottomSheet>
+  );
+
+  if (vista === "transferencia") {
+    return (
+      <>
+        <Transferencia valor={valor.toFixed(0)} onVolver={() => setVista("venta")} onElegir={(canal) => cobrar({ tipo: "transferencia", canal })} />
+        {confirmar}
+      </>
+    );
+  }
+  if (vista === "fiar") {
+    return (
+      <>
+        <Fiar
+          valor={valor.toFixed(0)}
+          onVolver={() => setVista("venta")}
+          onFiar={(c, pagaAhora, canal) => cobrar({ tipo: "fiado", customerId: c.id, pagaAhora, canal }, c.name)}
+        />
+        {confirmar}
+      </>
+    );
+  }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em] ancho:flex-row">
@@ -320,10 +384,10 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
               </p>
               <p className="mt-1 leading-tight">
                 {enviando
-                  ? `Venta de ${formatCOP(cobroEnEfectivo(money(pendiente.amount)).total)} en efectivo.`
+                  ? `Venta de ${formatCOP(totalDelCuerpo(pendiente))} ${comoSePaga(pendiente, venta.fiadoA)}.`
                   : sinSesion
                     ? "Tu sesión terminó. Entra de nuevo y toca Reintentar."
-                    : `Venta de ${formatCOP(cobroEnEfectivo(money(pendiente.amount)).total)}. Revisa la señal y reintenta: no se anota dos veces.`}
+                    : `Venta de ${formatCOP(totalDelCuerpo(pendiente))} ${comoSePaga(pendiente, venta.fiadoA)}. Revisa la señal y reintenta: no se anota dos veces.`}
               </p>
             </div>
             <BotonCartulina
@@ -353,34 +417,37 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             {demasiado ? (
               <p role="alert">El valor máximo es {formatCOP(MAX_AMOUNT)}</p>
             ) : (
-              <BotonCartulina disabled={bloqueado} onClick={alTocarCobrar} onKeyDown={sinRepetir} className="min-h-[clamp(52px,9vh,66px)] font-letrero text-[clamp(23px,7.4vw,29px)] font-normal">
+              <BotonCartulina disabled={bloqueado} onClick={() => cobrar({ tipo: "efectivo" })} onKeyDown={sinRepetir} className="min-h-[clamp(52px,9vh,66px)] font-letrero text-[clamp(23px,7.4vw,29px)] font-normal">
                 {cobro.rounding.gt(0) ? `Cobrar ${formatCOP(cobro.total)} en efectivo` : "Cobrar en efectivo"}
               </BotonCartulina>
+            )}
+            {!demasiado && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={bloqueado}
+                  onClick={() => setVista("fiar")}
+                  className="min-h-[clamp(48px,7.5vh,58px)] cursor-pointer font-letrero text-[27px] font-normal text-texto disabled:opacity-60"
+                  style={PAPEL_DE_CUADERNO}
+                >
+                  Fiar
+                </button>
+                <BotonCartulina
+                  color="rosa"
+                  corte="chico"
+                  disabled={bloqueado}
+                  onClick={() => setVista("transferencia")}
+                  className="min-h-[clamp(48px,7.5vh,58px)] min-w-0 font-letrero text-[clamp(19px,6vw,23px)] font-normal"
+                >
+                  Transferencia
+                </BotonCartulina>
+              </div>
             )}
           </>
         )}
       </Zocalo>
 
-      {confirmando && (
-        <BottomSheet tienda title="¿Seguro?" onClose={() => setConfirmando(false)}>
-          <p className="mb-4 text-xl">
-            Es una suma grande: <span className="whitespace-nowrap">{formatCOP(cobro.total)}</span>
-          </p>
-          <BotonCartulina
-            contorno
-            className="mb-3 min-h-16 w-full font-letrero text-2xl font-normal"
-            onClick={() => {
-              setConfirmando(false);
-              cobrar();
-            }}
-          >
-            Sí, cobrar en efectivo
-          </BotonCartulina>
-          <BotonCartulina color="blanco" contorno corte="chico" className="min-h-14 w-full text-xl" onClick={() => setConfirmando(false)}>
-            Revisar la venta
-          </BotonCartulina>
-        </BottomSheet>
-      )}
+      {confirmar}
 
       {cambiando && (
         <CantidadSheet

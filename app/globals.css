@@ -118,6 +118,11 @@ body {
   outline-offset: 2px;
   box-shadow: 0 0 0 2px #fcfdff;
 }
+/* Los títulos que reciben el foco solo para que se anuncien no son controles. */
+h1[tabindex="-1"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 
 /* Cartulina recortada. El recorte va en los fondos (::before y ::after), NUNCA en el elemento que recibe el foco.
    --relleno: color · --corte: polygon() · --borde/--grosor: contorno opcional (amarillo y rosa sobre fondo claro). */

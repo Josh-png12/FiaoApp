@@ -778,3 +778,14 @@ Solo visual, **salvo los cambios de `/hoy` de abajo**: sin cambios de permisos n
 ## 4. Preguntas abiertas
 
 Ninguna: P1–P4 quedaron respondidas (ver "Decisiones aprobadas").
+
+### Fiar y transferencia en la pantalla (hecho en 3b)
+
+- Debajo de "Cobrar en efectivo": **Fiar** y **Transferencia**, también en venta por valor.
+- Transferencia: tocar Nequi, Daviplata o Banco guarda la venta completa, sin redondeo.
+- Fiar: cliente (con lo que debe y "+ Cliente nuevo" sin perder la venta), "¿Paga algo ahora?" (efectivo ya elegido) y
+  "Quedó fiado" con las líneas y el total que debe según el servidor. El pago inicial siempre es menor que la venta.
+- Cliente nuevo: `POST /api/clientes` ya acepta `clientId` y devuelve el existente al reintentar; no se tocó la API.
+- En la ficha, un fiado que viene de una venta (`voidFromSale`) no muestra "Anular". La pantalla para anular desde la
+  venta todavía no existe (paso 4 o posterior).
+

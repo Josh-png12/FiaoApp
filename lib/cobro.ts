@@ -1,5 +1,5 @@
 // =====================================================================
-// lib/cobro.ts — Cobrar en efectivo: qué se envía, qué significa la respuesta y cuánto se devuelve. PURO.
+// lib/cobro.ts — Cobrar (efectivo, transferencia o fiado): qué se envía, qué significa la respuesta y cuánto se devuelve. PURO.
 // =====================================================================
 import Decimal from "decimal.js";
 import type { ApiResult } from "@/lib/api-client";
@@ -7,17 +7,36 @@ import type { Linea, ProductoVenta } from "@/lib/carrito";
 import { BILLETES, MONEDAS } from "@/lib/billetes";
 import { CASH_STEP, ZERO, formatCOP } from "@/lib/money";
 
-/** Cuerpo de POST /api/ventas para una venta en efectivo (§2l). `amount` va antes del redondeo: lo aplica el servidor. */
+import type { TransferMethod } from "@/lib/venta-calculo";
+
+/** Cuerpo de POST /api/ventas (§2l). `amount` va antes del redondeo: el servidor lo aplica si todo es efectivo. */
 export interface CuerpoVenta {
   clientId: string;
   items?: { productId: string; quantity: string; listPrice: string; unitPrice: string }[];
   amount: string;
-  cash: string;
+  cash?: string;
+  transfer?: string;
+  transferMethod?: TransferMethod;
+  credit?: string;
+  customerId?: string;
 }
 
-export function cuerpoEfectivo(clientId: string, valor: Decimal, lineas?: Linea[]): CuerpoVenta {
+export const CANALES: { id: TransferMethod; nombre: string }[] = [
+  { id: "NEQUI", nombre: "Nequi" },
+  { id: "DAVIPLATA", nombre: "Daviplata" },
+  { id: "TRANSFER", nombre: "Banco" },
+];
+export const nombreCanal = (id: string | null | undefined): string => CANALES.find((c) => c.id === id)?.nombre ?? "transferencia";
+
+export type Pago =
+  | { tipo: "efectivo" }
+  | { tipo: "transferencia"; canal: TransferMethod }
+  /** `pagaAhora` es menor que la venta; `canal` null = en efectivo. */
+  | { tipo: "fiado"; customerId: string; pagaAhora: number; canal: TransferMethod | null };
+
+export function cuerpoVenta(clientId: string, valor: Decimal, pago: Pago, lineas?: Linea[]): CuerpoVenta {
   const amount = valor.toFixed(0);
-  return {
+  const base = {
     clientId,
     ...(lineas
       ? {
@@ -28,9 +47,35 @@ export function cuerpoEfectivo(clientId: string, valor: Decimal, lineas?: Linea[
         }
       : {}),
     amount,
-    cash: amount,
+  };
+  if (pago.tipo === "efectivo") return { ...base, cash: amount };
+  if (pago.tipo === "transferencia") return { ...base, transfer: amount, transferMethod: pago.canal };
+  const { customerId, pagaAhora, canal } = pago;
+  if (!Number.isInteger(pagaAhora) || pagaAhora < 0 || !valor.gt(pagaAhora)) throw new Error("El pago inicial no es válido");
+  return {
+    ...base,
+    customerId,
+    credit: valor.minus(pagaAhora).toFixed(0),
+    ...(pagaAhora === 0 ? {} : canal ? { transfer: String(pagaAhora), transferMethod: canal } : { cash: String(pagaAhora) }),
   };
 }
+
+/** Cuánto es lo que está en el aire: solo una venta 100 % en efectivo se redondea. */
+export function totalDelCuerpo(c: CuerpoVenta): Decimal {
+  const amount = new Decimal(c.amount);
+  return c.cash === c.amount ? amount.minus(amount.gte(CASH_STEP) ? amount.mod(CASH_STEP) : 0) : amount;
+}
+
+/** "en efectivo", "por Nequi" o "fiada a Marta". */
+export function comoSePaga(c: CuerpoVenta, fiadoA?: string | null): string {
+  if (c.credit) return fiadoA ? `fiada a ${fiadoA}` : "fiada";
+  if (c.transfer) return `por ${nombreCanal(c.transferMethod)}`;
+  return "en efectivo";
+}
+
+const ABONOS_SUGERIDOS = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
+/** Lo que podría pagar ahora de lo fiado: valores menores que la venta, los 4 más altos. */
+export const sugerenciasAbono = (total: Decimal): number[] => ABONOS_SUGERIDOS.filter((v) => total.gt(v)).slice(-4);
 
 /**
  * - guardada: el servidor la tiene.

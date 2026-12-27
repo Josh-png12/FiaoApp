@@ -14,6 +14,8 @@ export interface VentaGuardada {
   valor: number;
   /** Cobro enviado del que no hay respuesta: solo se puede reintentar tal cual. */
   pendiente: CuerpoVenta | null;
+  /** A quién se le estaba fiando en el cobro pendiente (solo para poder decirlo). */
+  fiadoA?: string;
 }
 
 export const VENTA_VACIA: VentaGuardada = { modo: "productos", carrito: {}, valor: 0, pendiente: null };
@@ -29,7 +31,8 @@ export function leerVenta(texto: string | null): VentaGuardada {
     const carrito = Object.fromEntries(Object.entries(v.carrito ?? {}).filter(([, n]) => esEntero(n, 1))) as Carrito;
     const p = v.pendiente;
     const pendiente = p && typeof p.clientId === "string" && typeof p.amount === "string" && /^[1-9]\d*$/.test(p.amount) ? (p as CuerpoVenta) : null;
-    return { modo: v.modo === "valor" ? "valor" : "productos", carrito, valor: esEntero(v.valor, 0) ? v.valor : 0, pendiente };
+    const fiadoA = pendiente && typeof v.fiadoA === "string" ? { fiadoA: v.fiadoA as string } : {};
+    return { modo: v.modo === "valor" ? "valor" : "productos", carrito, valor: esEntero(v.valor, 0) ? v.valor : 0, pendiente, ...fiadoA };
   } catch {
     return VENTA_VACIA;
   }

@@ -9,7 +9,7 @@ import Calculadora from "@/components/tienda/Calculadora";
 import Moneda from "@/components/tienda/Moneda";
 import Zocalo from "@/components/tienda/Zocalo";
 import { colorBillete } from "@/lib/billetes";
-import { cambio, sugerenciasPago } from "@/lib/cobro";
+import { cambio, nombreCanal, sugerenciasPago } from "@/lib/cobro";
 import { formatCOP } from "@/lib/money";
 import { pulsar } from "@/lib/teclado";
 
@@ -17,7 +17,19 @@ import { pulsar } from "@/lib/teclado";
 const MAX_RECIBIDO = 100_000_000;
 
 export interface VentaHecha {
-  total: string;
+  /** La venta como quedó en el servidor. */
+  sale: {
+    total: string;
+    cash: string;
+    transfer: string;
+    credit: string;
+    discount: string;
+    transferMethod: string | null;
+    customer: { id: string; name: string } | null;
+    items: { name: string; quantity: string; subtotal: string }[];
+  };
+  /** Lo que debe el cliente después de esta venta (solo si hubo fiado). */
+  balance?: string;
   warnings: { productId: string; name: string; stock: string }[];
 }
 
@@ -25,7 +37,9 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
   const [recibido, setRecibido] = useState(0);
   // Lo que se está escribiendo en "Otro valor"; null = no se está escribiendo.
   const [escribiendo, setEscribiendo] = useState<number | null>(null);
-  const opciones = sugerenciasPago(new Decimal(venta.total));
+  const { total, transfer, transferMethod } = venta.sale;
+  const porTransferencia = Number(transfer) > 0;
+  const opciones = sugerenciasPago(new Decimal(total));
   const otroElegido = recibido > 0 && !opciones.includes(recibido);
   const desde = useRef(Date.now());
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -38,7 +52,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
     // Con llaves: en navegadores nuevos scrollIntoView devuelve una promesa, y React la tomaría como limpieza.
     tarjeta.current?.scrollIntoView({ block: "nearest" });
   }, [recibido, escribiendo]);
-  const c = cambio(new Decimal(venta.total), new Decimal(recibido));
+  const c = cambio(new Decimal(total), new Decimal(recibido));
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-cobrado font-tienda text-lg font-bold text-white [word-spacing:.12em]">
@@ -53,8 +67,8 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
             <h1 ref={titulo} tabIndex={-1} className="m-0 origin-bottom-left -rotate-4 font-letrero text-[clamp(52px,19vw,70px)] leading-[.95] font-normal text-accion outline-none">
               ¡Listo!
             </h1>
-            <p className="mt-2 text-xl leading-tight">Cobraste en efectivo</p>
-            <p className="font-letrero text-5xl leading-none font-normal">{formatCOP(venta.total)}</p>
+            <p className="mt-2 text-xl leading-tight">{porTransferencia ? `Te pagó por ${nombreCanal(transferMethod)}` : "Cobraste en efectivo"}</p>
+            <p className="font-letrero text-5xl leading-none font-normal">{formatCOP(total)}</p>
           </div>
           <svg width="118" height="118" viewBox="0 0 118 118" aria-hidden="true" className="h-auto w-[30%] max-w-[118px] shrink-0">
             <path d="M6 62C14 55 24 56 29 63L44 84C58 52 82 20 113 5C115 9 111 13 108 17C86 43 68 74 56 108C51 114 41 114 37 107C29 91 19 76 6 62Z" fill="#FFFFFF" />
@@ -74,7 +88,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
         </div>
 
         <div className={`flex min-h-0 flex-col gap-4 ${escribiendo !== null ? "flex-1" : ""}`}>
-        {escribiendo !== null ? (
+        {porTransferencia ? null : escribiendo !== null ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 text-texto ancho:flex-row">
             <div className="min-h-[300px] flex-1 bajo:min-h-0">
               <Calculadora

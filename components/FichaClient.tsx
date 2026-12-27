@@ -142,7 +142,10 @@ export default function FichaClient({ customer, initialItems, initialCursor, isO
                 ) : (
                   <p className="mt-1 text-sm text-stone-500">Quedó debiendo {formatCOP(m.balanceAfter)}</p>
                 )}
-                {isOwner && !m.voided && (
+                {m.voidFromSale && !m.voided && (
+                  <p className="mt-2 text-sm text-stone-600">Viene de una venta: se anula desde la venta, no desde aquí.</p>
+                )}
+                {isOwner && !m.voided && !m.voidFromSale && (
                   <button
                     type="button"
                     className="mt-2 min-h-12 rounded-xl border-2 border-stone-300 px-4 font-bold"
