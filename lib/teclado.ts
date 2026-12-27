@@ -8,3 +8,9 @@ export function pulsar(valor: number, tecla: Tecla, tope: number): number {
   const siguiente = Number(`${valor}${tecla}`);
   return siguiente <= tope ? siguiente : valor;
 }
+
+/** La tecla de la pantalla que corresponde a una del teclado físico, o null. Enter no cuenta: nunca cobra solo. */
+export function teclaDeTeclado(key: string): Tecla | null {
+  if (key === "Backspace") return "Borrar";
+  return /^[0-9]$/.test(key) ? (key as Tecla) : null;
+}

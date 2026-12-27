@@ -25,7 +25,7 @@ export default function CantidadSheet({ nombre, cantidad, onListo, onCerrar }: P
     <BottomSheet tienda title={`¿Cuántos de ${nombre}?`} onClose={onCerrar}>
       <output className="mb-3 block text-center text-5xl font-extrabold tabular-nums">{valor}</output>
       <TecladoNumerico onTecla={tocar} />
-      <BotonCartulina contorno onClick={() => onListo(valor)} className="mt-5 min-h-16 w-full font-letrero text-2xl font-normal">
+      <BotonCartulina data-foco contorno onClick={() => onListo(valor)} className="mt-5 min-h-16 w-full font-letrero text-2xl font-normal">
         {valor === 0 ? "Quitar de la venta" : "Listo"}
       </BotonCartulina>
     </BottomSheet>

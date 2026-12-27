@@ -7,12 +7,14 @@ import {
   fijar,
   filtrar,
   lineas,
+  puestosPorRepisa,
   quitar,
   reconciliar,
   repisas,
   valorDeLineas,
   type ProductoVenta,
 } from "./carrito";
+import { teclaDeTeclado } from "./teclado";
 
 const p = (id: string, name: string, salePrice: string, stock: string | null = null): ProductoVenta => ({
   id,
@@ -75,8 +77,18 @@ describe("avisos y búsqueda", () => {
     expect(filtrar(todos, "")).toHaveLength(3);
     expect(filtrar(todos, "aguacate")).toEqual([]);
   });
+  it("tres puestos en celular y más según el ancho", () => {
+    expect([320, 390, 327, 428].map(puestosPorRepisa)).toEqual([3, 3, 3, 3]);
+    expect([684, 1100].map(puestosPorRepisa)).toEqual([5, 8]);
+  });
   it("reparte en repisas de tres", () => {
     expect(repisas([1, 2, 3, 4]).map((r) => r.length)).toEqual([3, 1]);
     expect(repisas([])).toEqual([]);
+  });
+});
+
+describe("teclado físico", () => {
+  it("números y Borrar; Enter no hace nada", () => {
+    expect(["0", "7", "Backspace", "Enter", "a", " ", "000"].map(teclaDeTeclado)).toEqual(["0", "7", "Borrar", null, null, null, null]);
   });
 });

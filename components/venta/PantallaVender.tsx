@@ -31,8 +31,10 @@ import { pulsar, type Tecla } from "@/lib/teclado";
 import { uuidv4 } from "@/lib/uuid";
 import { VENTA_VACIA, claveDeVenta, leerVenta, type VentaGuardada } from "@/lib/venta-guardada";
 import CantidadSheet from "./CantidadSheet";
+import CuentaLineas from "./CuentaLineas";
 import Listo, { type VentaHecha } from "./Listo";
 import NuevoProductoSheet from "./NuevoProductoSheet";
+import { useColumnas } from "./useColumnas";
 
 /** Sin respuesta en este tiempo, no se sabe si quedó guardada. */
 const ESPERA_MS = 20_000;
@@ -60,6 +62,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   const [confirmando, setConfirmando] = useState(false);
   const [sinSesion, setSinSesion] = useState(false);
   const [hecha, setHecha] = useState<VentaHecha | null>(null);
+  const [refEstante, puestos] = useColumnas();
   const enCurso = useRef(false); // el estado llega tarde para un doble toque; esto no
 
   useEffect(() => setProductos(delServidor), [delServidor]);
@@ -171,10 +174,16 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
 
   const tecla = (t: Tecla) => setVenta((v) => ({ ...v, valor: pulsar(v.valor, t, MAX_AMOUNT.toNumber()) }));
 
+  /** Con Enter sostenido el navegador repite el toque: un cobro no se repite. */
+  const sinRepetir = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && e.repeat) e.preventDefault();
+  };
+
   if (hecha) return <Listo venta={hecha} onOtra={() => setHecha(null)} />;
 
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em] ancho:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex shrink-0 items-center gap-1.5 pt-[max(0.5rem,env(safe-area-inset-top))] pr-3 pb-1 pl-1">
         <Link href="/hoy" aria-label="Volver" className="flex size-12 shrink-0 items-center justify-center">
           <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
@@ -195,11 +204,13 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
       </header>
 
       {porValor ? (
-        <main className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-1 pb-[clamp(8px,1.9vh,16px)]">
-          <Calculadora valor={venta.valor} onTecla={tecla} bloqueado={bloqueado} />
+        <main className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-1 pb-[clamp(8px,1.9vh,16px)] bajo:pb-2">
+          <div className="mx-auto flex h-full max-w-md flex-col">
+            <Calculadora valor={venta.valor} onTecla={tecla} bloqueado={bloqueado} />
+          </div>
         </main>
       ) : (
-        <main className="min-h-0 flex-1 overflow-y-auto">
+        <main ref={refEstante} className="min-h-0 flex-1 overflow-y-auto">
           {productos.length > 0 && (
             <div className="px-3 py-1">
               <input
@@ -207,6 +218,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
                 aria-label="Buscar producto"
                 placeholder="Buscar producto"
                 value={busqueda}
+                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
                 maxLength={80}
                 autoComplete="off"
                 onChange={(e) => setBusqueda(e.target.value)}
@@ -244,8 +256,8 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             </div>
           ) : (
             <>
-              {repisas(visibles).map((fila, f) => (
-                <Repisa key={fila[0].id}>
+              {repisas(visibles, puestos).map((fila, f) => (
+                <Repisa key={fila[0].id} puestos={puestos}>
                   {fila.map((p, i) => (
                     <Producto
                       key={p.id}
@@ -254,7 +266,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
                       precio={p.salePrice}
                       iconKey={p.iconKey}
                       cantidad={venta.carrito[p.id] ?? 0}
-                      puesto={f * 3 + i}
+                      puesto={f * puestos + i}
                       bloqueado={bloqueado}
                       onAgregar={() => conCarrito((c) => agregar(c, p.id))}
                       onQuitar={() => conCarrito((c) => quitar(c, p.id))}
@@ -275,7 +287,21 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
         </main>
       )}
 
-      <Zocalo>
+      </div>
+
+      <Zocalo className="ancho:h-full ancho:w-[min(360px,46%)] ancho:min-h-0 ancho:pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="hidden min-h-0 flex-1 overflow-y-auto ancho:block">
+          {porValor ? (
+            <p className="py-2 text-xl">Venta por valor</p>
+          ) : (
+            <CuentaLineas
+              lineas={ls}
+              bloqueado={bloqueado}
+              onCantidad={setCambiando}
+              onQuitar={(p) => conCarrito((c) => fijar(c, p.id, 0))}
+            />
+          )}
+        </div>
         <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:hidden">
           {aviso && <p className="leading-tight">{aviso}</p>}
           {!pendiente && avisos.length > 0 && (
@@ -302,6 +328,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             </div>
             <BotonCartulina
               disabled={enviando}
+              onKeyDown={sinRepetir}
               onClick={sinSesion ? goToLogin : () => void enviar(pendiente, true)}
               className="min-h-[66px] font-letrero text-[29px] font-normal"
             >
@@ -326,7 +353,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             {demasiado ? (
               <p role="alert">El valor máximo es {formatCOP(MAX_AMOUNT)}</p>
             ) : (
-              <BotonCartulina disabled={bloqueado} onClick={alTocarCobrar} className="min-h-[clamp(52px,9vh,66px)] font-letrero text-[clamp(23px,7.4vw,29px)] font-normal">
+              <BotonCartulina disabled={bloqueado} onClick={alTocarCobrar} onKeyDown={sinRepetir} className="min-h-[clamp(52px,9vh,66px)] font-letrero text-[clamp(23px,7.4vw,29px)] font-normal">
                 {cobro.rounding.gt(0) ? `Cobrar ${formatCOP(cobro.total)} en efectivo` : "Cobrar en efectivo"}
               </BotonCartulina>
             )}

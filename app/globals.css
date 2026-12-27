@@ -51,6 +51,16 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Dos columnas al vender: tabletas y computadores, y el celular acostado. */
+@custom-variant ancho {
+  @media (min-width: 768px), (min-width: 600px) and (max-height: 500px) {
+    @slot;
+  }
+}
+
+/* Celular acostado: poco alto. */
+@custom-variant bajo (@media (max-height: 500px));
+
 /* Botón grande táctil: mínimo 48px de alto (regla de UX no negociable) */
 @utility btn {
   display: flex;

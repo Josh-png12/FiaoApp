@@ -72,6 +72,12 @@ export function filtrar(productos: ProductoVenta[], busqueda: string): ProductoV
   return q ? productos.filter((p) => plegar(p.name).includes(q)) : productos;
 }
 
+/** Cómo se lee una cantidad en la cuenta. */
+export const textoCantidad = (_producto: ProductoVenta, cantidad: number): string => String(cantidad);
+
+/** Cuántos puestos caben en una repisa: mínimo 3, unos 128 px cada uno. */
+export const puestosPorRepisa = (ancho: number): number => Math.max(3, Math.floor(ancho / 128));
+
 /** Reparte en repisas de n puestos. */
 export function repisas<T>(cosas: T[], n = 3): T[][] {
   return Array.from({ length: Math.ceil(cosas.length / n) }, (_, i) => cosas.slice(i * n, i * n + n));

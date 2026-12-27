@@ -90,6 +90,19 @@ Bordes irregulares con `polygon()` de pocos puntos y SVG en línea. Sin imágene
 Tres columnas iguales, sin márgenes entre ellas (≈106 px a 320). Número y quitar solo si la cantidad es mayor que 0; caben
 lado a lado. Precios de 8 caracteres o más bajan de tamaño. Falta comprobarlo en un celular.
 
+## 5b. Tamaños (un solo árbol de componentes, del celular hacia arriba)
+
+Revisado en 320, 390, 768, 1024 y 1440 px de ancho y en horizontal 667×375.
+
+- **Vender desde 768 px** (o celular acostado: ≥ 600 px de ancho y ≤ 500 de alto, variante `ancho`): estante a la
+  izquierda y la cuenta a la derecha, con líneas, total y cobro siempre visibles.
+- **Más productos por repisa** según el ancho (mínimo 3, ~128 px cada uno); los dibujos no se estiran.
+- **Navegación**: abajo en celular y a un lado desde 1024 px. En vender no hay barra: tiene su flecha para volver.
+- Las pantallas viejas conservan su columna angosta hasta el paso 6.
+- Las hojas de la tienda son una ventana centrada en pantalla ancha, con el foco atrapado, Escape y retorno del foco.
+- **Teclado físico**: números y Borrar en la calculadora. Enter no cobra desde el buscador y, sostenido, no repite un
+  cobro.
+
 ## 6. Pantallas
 
 Barra visible en todas menos en `/ventas/nueva`, que tiene flecha para volver (D14), cuatro columnas:

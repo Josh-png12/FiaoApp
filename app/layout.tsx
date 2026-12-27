@@ -21,7 +21,7 @@ export default function RootLayout({
   return (
     <html lang="es-CO">
       <body>
-        <div className="mx-auto min-h-dvh max-w-md">{children}</div>
+        {children}
       </body>
     </html>
   );

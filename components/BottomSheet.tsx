@@ -23,7 +23,9 @@ export default function BottomSheet({ title, onClose, locked = false, tienda = f
 
   useEffect(() => {
     previouslyFocused.current = document.activeElement;
-    const first = panel.current?.querySelector<HTMLElement>("input, textarea, button");
+    // data-foco marca dónde empezar (así Enter hace lo esperado); si no, el primer control.
+    const first =
+      panel.current?.querySelector<HTMLElement>("[data-foco]") ?? panel.current?.querySelector<HTMLElement>("input, textarea, button");
     first?.focus();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -76,7 +78,9 @@ export default function BottomSheet({ title, onClose, locked = false, tienda = f
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onMouseDown={() => !locked && onClose()} onKeyDown={onKeyDown}>
+    <div
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/50 ${tienda ? "ancho:items-center ancho:p-4" : ""}`}
+      onMouseDown={() => !locked && onClose()} onKeyDown={onKeyDown}>
       <div
         ref={panel}
         role="dialog"

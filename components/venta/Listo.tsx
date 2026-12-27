@@ -41,8 +41,13 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
   const c = cambio(new Decimal(venta.total), new Decimal(recibido));
 
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col overflow-hidden bg-cobrado font-tienda text-lg font-bold text-white [word-spacing:.12em]">
-      <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] pt-[max(1.25rem,env(safe-area-inset-top))] pb-5">
+    <div className="flex h-dvh flex-col overflow-hidden bg-cobrado font-tienda text-lg font-bold text-white [word-spacing:.12em]">
+      <main
+        className={`mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-4 overflow-y-auto px-[18px] pt-[max(1.25rem,env(safe-area-inset-top))] pb-5 bajo:gap-2 bajo:pt-2 bajo:pb-2 ${
+          escribiendo === null ? "ancho:grid ancho:max-w-3xl ancho:grid-cols-2 ancho:content-start ancho:gap-x-8" : ""
+        }`}
+      >
+        <div className="flex flex-col gap-4 ancho:sticky ancho:top-0 ancho:self-start bajo:gap-2">
         <div role="status" className={escribiendo !== null ? "sr-only" : "flex items-center justify-between gap-2"}>
           <div className="min-w-0">
             <h1 ref={titulo} tabIndex={-1} className="m-0 origin-bottom-left -rotate-4 font-letrero text-[clamp(52px,19vw,70px)] leading-[.95] font-normal text-accion outline-none">
@@ -66,16 +71,19 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
           </ul>
         )}
 
+        </div>
+
+        <div className={`flex min-h-0 flex-col gap-4 ${escribiendo !== null ? "flex-1" : ""}`}>
         {escribiendo !== null ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 text-texto">
-            <div className="min-h-[300px] flex-1">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 text-texto ancho:flex-row">
+            <div className="min-h-[300px] flex-1 bajo:min-h-0">
               <Calculadora
                 titulo="¿Cuánto te dio?"
                 valor={escribiendo}
                 onTecla={(t) => setEscribiendo((v) => pulsar(v ?? 0, t, MAX_RECIBIDO))}
               />
             </div>
-            <div className="grid shrink-0 grid-cols-2 gap-2.5 pt-1">
+            <div className="grid shrink-0 grid-cols-2 gap-2.5 pt-1 ancho:w-36 ancho:grid-cols-1 ancho:content-end">
               <BotonCartulina color="blanco" corte="chico" onClick={() => setEscribiendo(null)} className="min-h-14 text-xl">
                 Volver
               </BotonCartulina>
@@ -141,8 +149,9 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
             </div>
           </section>
         )}
+        </div>
       </main>
-      <Zocalo>
+      <Zocalo className="ancho:items-center [&>button]:ancho:w-full [&>button]:ancho:max-w-md [&>button]:bajo:min-h-12 bajo:pt-2 bajo:pb-2">
         {/* Un doble toque en "Cobrar" no debe caer aquí. */}
         <BotonCartulina color={escribiendo === null ? "accion" : "blanco"} onClick={() => Date.now() - desde.current > 500 && onOtra()} className="min-h-[66px] font-letrero text-3xl font-normal">
           Otra venta

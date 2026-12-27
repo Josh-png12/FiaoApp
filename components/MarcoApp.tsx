@@ -35,13 +35,14 @@ export default function MarcoApp({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   if (SIN_NAVEGACION.includes(path)) return <>{children}</>;
   return (
-    <div className="flex min-h-dvh flex-col">
-      <div className="flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))]">{children}</div>
+    <div className="flex min-h-dvh flex-col lg:pl-28">
+      {/* Las pantallas viejas conservan su columna hasta el paso 6. */}
+      <div className="mx-auto w-full max-w-md flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">{children}</div>
       <nav
         aria-label="Secciones"
-        className="fixed inset-x-0 bottom-0 mx-auto max-w-md border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] font-tienda"
+        className="fixed inset-x-0 bottom-0 mx-auto max-w-md border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] font-tienda lg:inset-y-0 lg:right-auto lg:mx-0 lg:w-28 lg:border-t-0 lg:border-r"
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-4 lg:flex lg:flex-col lg:gap-3 lg:pt-6">
           <Destino href="/hoy" activo={path === "/hoy"} icono={ICONOS.hoy}>
             Hoy
           </Destino>
@@ -49,7 +50,7 @@ export default function MarcoApp({ children }: { children: React.ReactNode }) {
             Fiados
           </Destino>
           <Link href={RUTA_VENDER} className="relative flex min-h-16 flex-col items-center justify-end pb-1 text-texto">
-            <span className="absolute -top-4 flex size-[52px] items-center justify-center rounded-full border-2 border-texto bg-accion">
+            <span className="absolute -top-4 flex size-[52px] items-center justify-center rounded-full border-2 border-texto bg-accion lg:static">
               <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
                 <path d="M12 5v14M5 12h14" />
               </svg>
