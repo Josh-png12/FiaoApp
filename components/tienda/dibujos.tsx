@@ -1,6 +1,8 @@
-// Dibujos de producto por iconKey (lib/icons.ts). Trazos del prototipo aprobado.
-// PARA AGREGAR UNO: una entrada más en DIBUJOS con su clave; nada más cambia. Sin dibujo sale el empaque genérico.
-import type { IconKey } from "@/lib/icons";
+// Los dibujos propios (trazos del prototipo aprobado). Lo que no tiene dibujo sale como empaque (formas.tsx).
+// PARA AGREGAR UNO: su clave en DIBUJO_KEYS (lib/icons.ts) y sus trazos aquí.
+import { colorEmpaque, esForma, formaPorNombre } from "@/lib/formas";
+import type { DibujoKey } from "@/lib/icons";
+import { EmpaqueSvg } from "./formas";
 
 interface Trazo {
   d: string;
@@ -20,7 +22,7 @@ const huevo = (x: number, f: string) => P(`M${x} 60c-9 0-12-8-12-15 0-9 5-20 12-
 
 const LECHE = "M12 5h56l-4 8c6 20 8 42 4 66H12C8 55 10 33 16 13Z";
 
-export const DIBUJOS: Partial<Record<IconKey, readonly Trazo[]>> = {
+export const DIBUJOS: Record<DibujoKey, readonly Trazo[]> = {
   huevo: [
     huevo(17, "#E09A62"),
     huevo(63, "#E09A62"),
@@ -85,34 +87,44 @@ export const DIBUJOS: Partial<Record<IconKey, readonly Trazo[]>> = {
   ],
 };
 
-export const tieneDibujo = (iconKey: string | null | undefined): iconKey is IconKey =>
+export const tieneDibujo = (iconKey: string | null | undefined): iconKey is DibujoKey =>
   !!iconKey && Object.prototype.hasOwnProperty.call(DIBUJOS, iconKey);
-
-const GENERICO: readonly Trazo[] = [
-  P("M14 16h52l4 63H10Z", "#FFFFFF"),
-  P("M14 16l5-11h42l5 11Z", "#D5DAE0"),
-];
 
 const trazos = (lista: readonly Trazo[]) =>
   lista.map((t, i) => (
     <path key={i} d={t.d} fill={t.f} stroke={t.s} strokeWidth={t.w} strokeLinecap="round" strokeLinejoin="round" />
   ));
 
-/** Decorativo: el nombre accesible lo pone el botón que lo contiene. */
-export function DibujoProducto({ iconKey, nombre, size = 82 }: { iconKey: string | null; nombre: string; size?: number }) {
-  const propio = tieneDibujo(iconKey) ? DIBUJOS[iconKey] : undefined;
+/**
+ * Su dibujo si tiene; si no, un empaque: la forma elegida o la que sugiere el nombre, con el color de ese producto.
+ * Decorativo: el nombre accesible lo pone el botón que lo contiene.
+ */
+export function DibujoProducto({
+  iconKey,
+  nombre,
+  id,
+  size = 82,
+  sinEtiqueta = false,
+}: {
+  iconKey: string | null;
+  nombre: string;
+  id?: string;
+  size?: number;
+  sinEtiqueta?: boolean;
+}) {
   return (
     <span aria-hidden="true" className="relative block" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 80 80" width={size} height={size} className="block">
-        {trazos(propio ?? GENERICO)}
-      </svg>
-      {!propio && nombre && (
-        <span
-          className="absolute flex items-center justify-center overflow-hidden text-center leading-none font-extrabold text-texto"
-          style={{ left: "19%", right: "19%", top: "30%", bottom: "8%", fontSize: size * 0.17 }}
-        >
-          <span className="line-clamp-3 break-all">{nombre}</span>
-        </span>
+      {tieneDibujo(iconKey) ? (
+        <svg viewBox="0 0 80 80" width={size} height={size} className="block">
+          {trazos(DIBUJOS[iconKey])}
+        </svg>
+      ) : (
+        <EmpaqueSvg
+          forma={esForma(iconKey) ? iconKey : formaPorNombre(nombre)}
+          color={colorEmpaque(id ?? nombre)}
+          nombre={sinEtiqueta ? "" : nombre}
+          size={size}
+        />
       )}
     </span>
   );

@@ -729,8 +729,8 @@ rutas de venta.
 **Se puede probar** al cerrar el paso: crear productos, reponer y vender por API.
 
 ### Paso 3 — Vender y abonar
-Incluye las fuentes, los colores, las formas y los 40 dibujos de `DISENO-VISUAL.md`. Por su tamaño conviene partirlo en
-base visual y dibujos, y luego pantallas.
+Incluye las fuentes, los colores, las formas de empaque y los dibujos de `DISENO-VISUAL.md` §7. Por su tamaño se parte en
+base visual, y luego pantallas (3a, 3b y 3c).
 Botón **Vender** en la navegación, `/ventas/nueva`, cobro en efectivo y "Otra forma de pago", venta libre, crear producto
 rápido, frecuentes, advertencias, confirmación de monto grande y medio en la hoja de abono.
 - **Acepta si**: Vender → producto → Cobrar en efectivo guarda en 3 toques (C8); las cuatro formas de cobro funcionan;

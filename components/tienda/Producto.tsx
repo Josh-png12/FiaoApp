@@ -5,6 +5,7 @@ import CartulinaPrecio from "./CartulinaPrecio";
 import { DibujoProducto } from "./dibujos";
 
 interface Props {
+  id: string;
   nombre: string;
   precio: string;
   iconKey: string | null;
@@ -19,7 +20,7 @@ interface Props {
 // El puesto mide ~106 px a 320 y el botón de quitar ocupa 48: con muchas cifras el número se achica.
 const tamanoCantidad = (cifras: number) => (cifras <= 2 ? 26 : cifras === 3 ? 21 : cifras === 4 ? 18 : 14);
 
-export default function Producto({ nombre, precio, iconKey, cantidad, puesto, bloqueado, onAgregar, onQuitar, onCantidad }: Props) {
+export default function Producto({ id, nombre, precio, iconKey, cantidad, puesto, bloqueado, onAgregar, onQuitar, onCantidad }: Props) {
   const texto = formatCOP(precio);
   return (
     <div className="relative min-w-0">
@@ -31,7 +32,7 @@ export default function Producto({ nombre, precio, iconKey, cantidad, puesto, bl
         className="flex w-full cursor-pointer flex-col items-center px-0.5 pt-[34px] pb-1 text-white"
       >
         <span className="mb-px block">
-          <DibujoProducto iconKey={iconKey} nombre={nombre} />
+          <DibujoProducto id={id} iconKey={iconKey} nombre={nombre} />
         </span>
         <CartulinaPrecio texto={texto} puesto={puesto} />
         <span className="relative line-clamp-2 max-w-full text-[17px] leading-[21px] break-words">{nombre}</span>

@@ -217,22 +217,26 @@ Anulada: sello "ANULADA" y el motivo debajo, sin tapar las cifras.
 
 Estados vacío, carga y error: los de `SPRINT2-VENTAS.md` §2m.
 
-## 7. Dibujos de producto (40)
+## 7. Dibujos y empaques
 
-SVG propios, planos, de hasta 2 KB cada uno (≈ 60 KB en total, meta). Sin marcas ni empaques reconocibles.
+Una tienda de barrio vende de todo (también ferretería y papelería): **se canceló la lista de 40 dibujos**. Hay 9
+dibujos propios y 10 formas de empaque. Sin marcas ni empaques reconocibles.
 
-| Grupo | Dibujos (clave) |
+| | Claves de `Product.iconKey` |
 |---|---|
-| Granos y abarrotes (12) | arroz, azucar, sal, panela, aceite, harina, pasta, frijol, lenteja, cafe, chocolate, caldo |
-| Frescos (9) | huevo, pan, leche, queso, salchicha, pollo, mantequilla, yogur, hielo |
-| Verduras (6) | papa, tomate, cebolla, platano, yuca, limon |
-| Bebidas (4) | gaseosa, agua, jugo, cerveza |
-| Latas y salsas (2) | atun, salsa |
-| Mecato (3) | galletas, dulces, paquete |
-| Aseo y hogar (4) | jabon, detergente, papelhigienico, cremadental |
+| Dibujos (9) | huevo, gaseosa, pan, arroz, leche, paquete (mecato), panela, cafe, jabon |
+| Formas (10) | bolsa, botella, lata, caja, frasco, empaque (paquete), barra, rollo, suelto, herramienta |
 
-Sin dibujo: **empaque genérico** con el nombre encima. El dueño elige el dibujo al crear o editar el producto; se guarda
-la clave en `Product.iconKey` (texto, opcional). Una clave desconocida muestra el genérico.
+La forma "paquete" tiene la clave `empaque` porque `paquete` ya era el dibujo del mecato.
+
+- **Sin `iconKey`** (o con una clave que ya no existe): `formaPorNombre` deduce la forma por las palabras del nombre;
+  si no reconoce nada, caja.
+- **Color**: sale del id del producto, de una paleta corta (`lib/formas.ts`) con contraste comprobado y sin el amarillo.
+- **Etiqueta**: la primera palabra del nombre si cabe entera (hasta 9 letras); si no, las iniciales. Nunca se parten
+  palabras.
+- **Crear producto**: a la vista solo nombre y precio; dibujo, existencias y costo van en "Más datos", cerrado.
+- **Hojas nuevas** (cantidad, producto, confirmar): papel recortado y botones de cartulina. Las de las pantallas viejas
+  cambian en el paso 6.
 
 ## 8. Conflictos y preguntas
 
@@ -240,7 +244,7 @@ la clave en `Product.iconKey` (texto, opcional). Una clave desconocida muestra e
 |---|---|---|
 | V1 | La dirección es de toda la app, pero D3 dice "sin cambio visual" en `/hoy`, y `/hoy`, `/fiados` e inicio de sesión son hoy tarjetas redondeadas. | El Sprint 2 la aplica a la venta, el historial, el detalle, el abono y la barra. **Decidido (Q1)**: lo demás, en el último paso del Sprint 2. |
 | V2 | La barra, los botones y el foco son comunes: restilizarlos cambia también las pantallas viejas. | Estilos nuevos en componentes nuevos; solo la barra y el foco cambian en todas. |
-| V3 | El catálogo de dibujos necesita un campo que no existe. | `Product.iconKey` entra en la migración del paso 1. |
+| V3 | El catálogo de dibujos necesita un campo que no existe. | `Product.iconKey` entró en la migración del paso 1. |
 | V4 | Las ventas por peso pueden dar $1.399, que no se puede devolver exacto en monedas. | **Decidido (Q2)**: el total 100 % en efectivo se redondea a $50 hacia abajo. |
 | V5 | `clip-path` oculta el foco. | Resuelto en §4. |
 

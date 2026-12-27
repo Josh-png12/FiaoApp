@@ -249,6 +249,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
                   {fila.map((p, i) => (
                     <Producto
                       key={p.id}
+                      id={p.id}
                       nombre={p.name}
                       precio={p.salePrice}
                       iconKey={p.iconKey}
@@ -334,23 +335,23 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
       </Zocalo>
 
       {confirmando && (
-        <BottomSheet title="¿Seguro?" onClose={() => setConfirmando(false)}>
+        <BottomSheet tienda title="¿Seguro?" onClose={() => setConfirmando(false)}>
           <p className="mb-4 text-xl">
             Es una suma grande: <span className="whitespace-nowrap">{formatCOP(cobro.total)}</span>
           </p>
-          <button
-            type="button"
-            className="btn mb-3 border-2 border-texto bg-accion text-texto"
+          <BotonCartulina
+            contorno
+            className="mb-3 min-h-16 w-full font-letrero text-2xl font-normal"
             onClick={() => {
               setConfirmando(false);
               cobrar();
             }}
           >
             Sí, cobrar en efectivo
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(false)}>
+          </BotonCartulina>
+          <BotonCartulina color="blanco" contorno corte="chico" className="min-h-14 w-full text-xl" onClick={() => setConfirmando(false)}>
             Revisar la venta
-          </button>
+          </BotonCartulina>
         </BottomSheet>
       )}
 
