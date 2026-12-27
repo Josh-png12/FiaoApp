@@ -18,6 +18,7 @@ import { TX_OPTIONS } from "@/lib/fiados";
 import { HttpError } from "@/lib/http";
 import { MAX_AMOUNT, money, moneyToString } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { contieneSql, patronContiene } from "@/lib/search";
 import type { ProductCreateInput, ProductPatchInput, ProductUnitName } from "@/lib/validators/product";
 
 export const PRODUCTS_PAGE_SIZE = 30;
@@ -111,8 +112,6 @@ export function decodeCursor(cursor: string): [string, string] {
   throw new HttpError(400, "INVALID_CURSOR", "No pudimos seguir la lista. Vuelve a empezar.");
 }
 
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
-
 /** Productos por nombre, con su stock, en UNA consulta. */
 export async function listProducts(
   storeId: string,
@@ -124,14 +123,14 @@ export async function listProducts(
     `SELECT ${columns(opts.includeCost)}, p.sort_key
        FROM (SELECT x.*, lower(x.name) AS sort_key FROM "Product" x
               WHERE x."storeId" = $1 AND x."isActive" = $2
-                AND ($3::text IS NULL OR x.name ILIKE $3)
+                AND ($3::text IS NULL OR ${contieneSql("x.name", "$3")})
                 AND ($4::text IS NULL OR (lower(x.name), x.id) > ($4::text, $5::text))
               ORDER BY lower(x.name), x.id
               LIMIT ${PRODUCTS_PAGE_SIZE + 1}) p
       ORDER BY p.sort_key, p.id`,
     storeId,
     !opts.archived,
-    q ? `%${escapeLike(q)}%` : null,
+    patronContiene(q),
     afterKey,
     afterId
   )) as ProductRow[];

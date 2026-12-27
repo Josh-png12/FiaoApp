@@ -23,6 +23,7 @@
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { contieneSql, patronContiene } from "@/lib/search";
 import { buildStatement, canAbonar, canVoidFiado, criterioFiado, type LedgerMovement, type StatementRow } from "@/lib/ledger";
 import { money, moneyToString, ZERO } from "@/lib/money";
 import { can, type Role } from "@/lib/permissions";
@@ -80,8 +81,6 @@ async function balanceOf(db: Db, storeId: string, customerId: string): Promise<D
 const dec = (v: Prisma.Decimal | string | number | null | undefined): Decimal => money((v ?? 0).toString());
 
 // ---------- Lista y ficha ----------
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
-
 /**
  * Lista de clientes con saldo: UNA agregación agrupada por cliente (sin N+1). Con includeSummary, el resumen de cartera
  * sale en la misma consulta; sin él ni se calcula ni se devuelve la clave (por defecto, no).
@@ -92,7 +91,7 @@ export async function listCustomers(
 ): Promise<{ customers: CustomerDTO[]; summary?: PortfolioSummary }> {
   const q = (opts.q ?? "").trim().slice(0, 80);
   const digits = q.replace(/\D/g, "");
-  const namePattern = q ? `%${escapeLike(q)}%` : null;
+  const namePattern = patronContiene(q);
   const phonePattern = digits.length >= 3 ? `%${digits}%` : null;
 
   const columnasResumen = opts.includeSummary
@@ -114,7 +113,7 @@ export async function listCustomers(
         WHERE c."storeId" = $1
      ) t
       WHERE t."isActive" = $2
-        AND ($3::text IS NULL OR t.name ILIKE $3 OR ($4::text IS NOT NULL AND t.phone LIKE $4))
+        AND ($3::text IS NULL OR ${contieneSql("t.name", "$3")} OR ($4::text IS NOT NULL AND t.phone LIKE $4))
       ORDER BY t.balance DESC, lower(t.name) ASC, t.id ASC`,
     storeId,
     !opts.archived,
