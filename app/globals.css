@@ -27,6 +27,19 @@
   --font-tienda: var(--fuente-tienda), system-ui, sans-serif;
 }
 
+/* Los controles no heredan word-spacing (lo pone el navegador): sin esto, en Ranchers las palabras se pegan. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    word-spacing: inherit;
+  }
+  .font-letrero {
+    word-spacing: 0.12em;
+  }
+}
+
 html {
   font-size: 17px; /* tipografía grande por defecto */
 }

@@ -14,6 +14,7 @@
 // =====================================================================
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
+import { startOfBogotaDay } from "@/lib/dates";
 import { TX_OPTIONS } from "@/lib/fiados";
 import { HttpError } from "@/lib/http";
 import { MAX_AMOUNT, money, moneyToString } from "@/lib/money";
@@ -167,25 +168,31 @@ export async function frequentProducts(storeId: string, includeCost: boolean, no
 export const SHELF_LIMIT = 500;
 
 /**
- * El estante de la pantalla de vender, en UNA consulta: primero los 8 más vendidos y luego los demás por nombre.
+ * El estante de la pantalla de vender, en UNA consulta. El orden NO cambia durante el día: primero los 8 más vendidos
+ * ANTES de hoy (día de Bogotá), luego los demás por nombre y al final los creados hoy, en el orden en que se crearon.
  * Solo activos y por unidad (libra y kilo llegan en el paso 3b). NUNCA consulta el costo: son datos de la página.
  */
 export async function shelfProducts(storeId: string, now = new Date()): Promise<ProductDTO[]> {
   const since = new Date(now.getTime() - FREQUENT_DAYS * 24 * 3600_000);
+  const today = startOfBogotaDay(now);
   const rows = (await prisma.$queryRawUnsafe(
     `SELECT ${columns(false)}
-       FROM (SELECT x.*, lower(x.name) AS sort_key,
-                    ROW_NUMBER() OVER (ORDER BY COALESCE(f.n, 0) DESC, lower(x.name), x.id) AS puesto
+       FROM (SELECT x.*, lower(x.name) AS sort_key, COALESCE(f.n, 0) AS times,
+                    ROW_NUMBER() OVER (ORDER BY COALESCE(f.n, 0) DESC, lower(x.name), x.id) AS puesto,
+                    x."createdAt" >= ($3::timestamptz AT TIME ZONE 'UTC') AS nuevo
                FROM "Product" x
                LEFT JOIN (SELECT i."productId", COUNT(*) AS n FROM "SaleItem" i
                             JOIN "Sale" s ON s.id = i."saleId" AND s."storeId" = i."storeId"
                            WHERE i."storeId" = $1 AND s."voidedAt" IS NULL AND s."soldAt" >= ($2::timestamptz AT TIME ZONE 'UTC')
+                             AND s."soldAt" < ($3::timestamptz AT TIME ZONE 'UTC')
                            GROUP BY i."productId") f ON f."productId" = x.id
               WHERE x."storeId" = $1 AND x."isActive" AND x.unit = 'UNIDAD') p
-      ORDER BY LEAST(p.puesto, ${FREQUENT_LIMIT + 1}), p.sort_key, p.id
+      ORDER BY CASE WHEN p.times > 0 AND p.puesto <= ${FREQUENT_LIMIT} THEN p.puesto END,
+               p.nuevo, CASE WHEN p.nuevo THEN p."createdAt" END, p.sort_key, p.id
       LIMIT ${SHELF_LIMIT}`,
     storeId,
-    since.toISOString()
+    since.toISOString(),
+    today.toISOString()
   )) as ProductRow[];
   return rows.map((r) => toDTO(r, false));
 }

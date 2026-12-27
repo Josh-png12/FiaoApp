@@ -16,6 +16,9 @@ interface Props {
   onCantidad: () => void;
 }
 
+// El puesto mide ~106 px a 320 y el botón de quitar ocupa 48: con muchas cifras el número se achica.
+const tamanoCantidad = (cifras: number) => (cifras <= 2 ? 26 : cifras === 3 ? 21 : cifras === 4 ? 18 : 14);
+
 export default function Producto({ nombre, precio, iconKey, cantidad, puesto, bloqueado, onAgregar, onQuitar, onCantidad }: Props) {
   const texto = formatCOP(precio);
   return (
@@ -42,7 +45,10 @@ export default function Producto({ nombre, precio, iconKey, cantidad, puesto, bl
             aria-label={`${nombre}: llevas ${cantidad}. Cambiar la cantidad`}
             className="absolute top-0 left-0.5 flex h-12 min-w-12 cursor-pointer items-center justify-center rounded-full"
           >
-            <span className="flex h-[38px] min-w-[38px] items-center justify-center rounded-full bg-zocalo px-1 font-letrero text-[26px] font-normal text-white">
+            <span
+              className="flex h-[38px] min-w-[38px] items-center justify-center rounded-full bg-zocalo px-1 font-letrero font-normal text-white"
+              style={{ fontSize: tamanoCantidad(String(cantidad).length) }}
+            >
               {cantidad}
             </span>
           </button>

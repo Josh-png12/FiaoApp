@@ -202,6 +202,8 @@ Queda para Sprint 3: categorías, fotos, conteos y ajustes, mínimos, proveedore
 - Nombre repetido: aviso, no bloqueo.
 - **Frecuentes**: los 8 productos activos con más líneas vendidas (no anuladas) en 30 días, completando por orden alfabético.
   Se calculan, no se guardan.
+- **Orden del estante** (no cambia durante el día): los frecuentes salen solo de ventas **anteriores a hoy** (día de
+  Bogotá); luego los demás por nombre; los creados hoy van al final, en el orden en que se crearon.
 - Con stock inicial (0 incluido) el producto nace con `trackStock = true` y `trackStockSince = ahora`; si es mayor que 0,
   se guarda además como `StockEntry`, en la misma transacción.
 - **Costo opcional (D16)**: `StockEntry.totalCost` y `unitCost` pasan a admitir `NULL`; `Product.unitCost` y
@@ -487,7 +489,7 @@ que abre `/ventas/nueva`. Cuatro columnas caben en 320 px (80 px cada una).
 ```
 [🏠 Hoy] [📒 Fiados] [ ＋ VENDER ] [💵 Ventas]
 ```
-El enlace "Anotar venta" de `/hoy` no se toca; sigue llevando al historial.
+El enlace "Anotar venta" de `/hoy` abre `/ventas/nueva` (mientras el historial no exista); es el único cambio de esa página.
 
 **`/ventas` — historial**
 ```
