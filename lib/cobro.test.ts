@@ -4,7 +4,7 @@ import type { ApiResult } from "@/lib/api-client";
 import { saleSchema } from "@/lib/validators/venta";
 import { aplicarPrecios, cambio, comoSePaga, cuerpoVenta, desenlace, sugerenciasAbono, sugerenciasPago, totalDelCuerpo, type CuerpoVenta, type Pago } from "./cobro";
 
-const huevo = { id: "h", name: "Huevo", salePrice: "700.00", iconKey: null, stock: null };
+const huevo = { id: "h", name: "Huevo", salePrice: "700.00", unit: "UNIDAD" as const, iconKey: null, stock: null };
 const ID = "0f8b0f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
 
 describe("lo que se envía", () => {

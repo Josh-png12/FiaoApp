@@ -789,3 +789,11 @@ Ninguna: P1–P4 quedaron respondidas (ver "Decisiones aprobadas").
 - En la ficha, un fiado que viene de una venta (`voidFromSale`) no muestra "Anular". La pantalla para anular desde la
   venta todavía no existe (paso 4 o posterior).
 
+
+### La cuenta, libra y kilo (hecho en 3c)
+
+- En celular, tocar "Son $X · Ver la cuenta" abre las líneas (producto, cantidad × precio y subtotal) para corregir o
+  quitar. En pantalla ancha es la columna derecha; es el mismo componente.
+- El estante incluye libra y kilo, con "la libra" / "el kilo". Al tocarlos: ¼, ½, 1 (cada uno con su valor) u otra
+  cantidad en libras/kilos o gramos (libra = 500 g). Elegir reemplaza la cantidad que llevaba. Máximo 3 decimales.
+- Al crear un producto, "Por unidad / libra / kilo" está en "Más datos", con unidad elegida.

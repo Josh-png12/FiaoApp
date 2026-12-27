@@ -1,4 +1,4 @@
-// El estante de la pantalla de vender (lib/productos.ts shelfProducts): solo unidad y activos, frecuentes primero,
+// El estante de la pantalla de vender (lib/productos.ts shelfProducts): activos (unidad, libra y kilo), frecuentes primero,
 // sin costo y en una consulta.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { shelfProducts } from "@/lib/productos";
@@ -44,10 +44,11 @@ afterAll(async () => {
 });
 
 describe("estante", () => {
-  it("frecuentes primero, sin libra, sin archivados, sin otra tienda y sin costo", async () => {
+  it("frecuentes primero, con libra, sin archivados, sin otra tienda y sin costo", async () => {
     const r = await shelfProducts(A.storeId);
     // Primero lo vendido antes de hoy; lo demás, por nombre.
-    expect(r.map((p) => p.name)).toEqual(["Zanahoria", "Arroz", "Bocadillo", "Producto A"]); // "Producto A" viene de la siembra
+    expect(r.map((p) => p.name)).toEqual(["Zanahoria", "Arroz", "Bocadillo", "Producto A", "Queso"]); // "Producto A" viene de la siembra
+    expect(r.find((p) => p.name === "Queso")?.unit).toBe("LIBRA");
     expect(JSON.stringify(r)).not.toContain("321");
     for (const p of r) expect(p).not.toHaveProperty("unitCost");
   });
@@ -57,9 +58,9 @@ describe("estante", () => {
     await vender("Bocadillo", new Date());
     await vender("Aguacate", new Date());
     const nombres = async (ahora?: Date) => (await shelfProducts(A.storeId, ahora)).map((p) => p.name);
-    expect(await nombres()).toEqual(["Zanahoria", "Arroz", "Bocadillo", "Producto A", "Aguacate", "Ahuyama"]);
+    expect(await nombres()).toEqual(["Zanahoria", "Arroz", "Bocadillo", "Producto A", "Queso", "Aguacate", "Ahuyama"]);
     // Al día siguiente ya cuentan las ventas de hoy y los nuevos toman su puesto.
-    expect(await nombres(new Date(Date.now() + 24 * 3600_000))).toEqual(["Aguacate", "Bocadillo", "Zanahoria", "Ahuyama", "Arroz", "Producto A"]);
+    expect(await nombres(new Date(Date.now() + 24 * 3600_000))).toEqual(["Aguacate", "Bocadillo", "Zanahoria", "Ahuyama", "Arroz", "Producto A", "Queso"]);
   });
   it("es una consulta", async () => {
     expect(await db.trips(() => shelfProducts(A.storeId))).toBe(1);

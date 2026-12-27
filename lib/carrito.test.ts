@@ -16,7 +16,8 @@ import {
 } from "./carrito";
 import { teclaDeTeclado } from "./teclado";
 
-const p = (id: string, name: string, salePrice: string, stock: string | null = null): ProductoVenta => ({
+const p = (id: string, name: string, salePrice: string, stock: string | null = null, unit: ProductoVenta["unit"] = "UNIDAD"): ProductoVenta => ({
+  unit,
   id,
   name,
   salePrice,
@@ -90,5 +91,16 @@ describe("avisos y búsqueda", () => {
 describe("teclado físico", () => {
   it("números y Borrar; Enter no hace nada", () => {
     expect(["0", "7", "Backspace", "Enter", "a", " ", "000"].map(teclaDeTeclado)).toEqual(["0", "7", "Borrar", null, null, null, null]);
+  });
+});
+
+describe("libra y kilo en la venta", () => {
+  const queso = p("q", "Queso", "7000", "1.5", "LIBRA");
+  it("cuenta por fracciones con las cuentas del servidor", () => {
+    expect(valorDeLineas(lineas([queso], { q: 0.666 })).toFixed()).toBe("4662");
+    expect(avisosDeStock(lineas([queso], { q: 2 }))).toEqual(["Queso: quedan 1½ libras, vas a vender 2 libras"]);
+  });
+  it("lo que se cuenta por unidades no admite fracciones", () => {
+    expect(reconciliar({ q: 0.5, h: 0.5 }, [queso, huevo])).toEqual({ carrito: { q: 0.5 }, quitados: 1 });
   });
 });

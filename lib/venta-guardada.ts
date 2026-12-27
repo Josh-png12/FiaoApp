@@ -2,6 +2,7 @@
 // lib/venta-guardada.ts — La venta a medio hacer, en sessionStorage. PURO (recibe el almacén).
 // Una clave por tienda y usuario. Lo que no se entienda se descarta: nunca rompe la pantalla.
 // =====================================================================
+import { cantidadValida } from "@/lib/cantidad";
 import type { Carrito } from "@/lib/carrito";
 import type { CuerpoVenta } from "@/lib/cobro";
 
@@ -28,7 +29,7 @@ export function leerVenta(texto: string | null): VentaGuardada {
   try {
     const v = JSON.parse(texto ?? "null");
     if (!v || typeof v !== "object") return VENTA_VACIA;
-    const carrito = Object.fromEntries(Object.entries(v.carrito ?? {}).filter(([, n]) => esEntero(n, 1))) as Carrito;
+    const carrito = Object.fromEntries(Object.entries(v.carrito ?? {}).filter(([, n]) => cantidadValida(n))) as Carrito;
     const p = v.pendiente;
     const pendiente = p && typeof p.clientId === "string" && typeof p.amount === "string" && /^[1-9]\d*$/.test(p.amount) ? (p as CuerpoVenta) : null;
     const fiadoA = pendiente && typeof v.fiadoA === "string" ? { fiadoA: v.fiadoA as string } : {};

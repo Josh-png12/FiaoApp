@@ -23,10 +23,13 @@ describe("venta guardada", () => {
     const v = { modo: "valor" as const, carrito: { h: 2 }, valor: 8500, pendiente: { clientId: "x", amount: "8500", cash: "8500" } };
     expect(leerVenta(JSON.stringify(v))).toEqual(v);
   });
+  it("conserva medias libras y kilos (máximo 3 decimales)", () => {
+    expect(leerVenta('{"carrito":{"q":0.5,"k":1.5}}').carrito).toEqual({ q: 0.5, k: 1.5 });
+  });
   it("descarta lo que no entiende", () => {
     expect(leerVenta(null)).toEqual(VENTA_VACIA);
     expect(leerVenta("{roto")).toEqual(VENTA_VACIA);
-    expect(leerVenta('{"modo":"x","carrito":{"h":-1,"p":1.5,"c":"2"},"valor":-3}')).toEqual(VENTA_VACIA);
+    expect(leerVenta('{"modo":"x","carrito":{"h":-1,"p":1.2345,"c":"2"},"valor":-3}')).toEqual(VENTA_VACIA);
   });
   it("al salir borra las ventas guardadas y nada más", () => {
     const s = almacen({ [claveDeVenta("a", "1")]: "{}", [claveDeVenta("b", "2")]: "{}", otra: "x" });

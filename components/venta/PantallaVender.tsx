@@ -25,6 +25,7 @@ import {
   valorDeLineas,
   type ProductoVenta,
 } from "@/lib/carrito";
+import { sePesa } from "@/lib/cantidad";
 import { apiSend, goToLogin } from "@/lib/api-client";
 import { aplicarPrecios, comoSePaga, cuerpoVenta, desenlace, totalDelCuerpo, type CuerpoVenta, type Pago } from "@/lib/cobro";
 import { MAX_AMOUNT, SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
@@ -38,10 +39,23 @@ import QuedoFiado from "./QuedoFiado";
 import Transferencia from "./Transferencia";
 import Listo, { type VentaHecha } from "./Listo";
 import NuevoProductoSheet from "./NuevoProductoSheet";
+import PesoSheet from "./PesoSheet";
 import { useColumnas } from "./useColumnas";
 
 /** Sin respuesta en este tiempo, no se sabe si quedó guardada. */
 const ESPERA_MS = 20_000;
+
+/** El total. En celular se puede tocar para ver la cuenta. */
+function Son({ total, verCuenta }: { total: Decimal; verCuenta?: boolean }) {
+  return (
+    <span className="flex items-baseline justify-between gap-3">
+      <span className="text-[21px]">
+        Son{verCuenta && <span className="ml-2 text-base underline underline-offset-4">Ver la cuenta</span>}
+      </span>
+      <span className="font-letrero text-[clamp(32px,min(13vw,7vh),50px)] leading-none font-normal">{formatCOP(total)}</span>
+    </span>
+  );
+}
 
 const PAPEL_DE_CUADERNO: React.CSSProperties = {
   backgroundColor: "#FCFDFF",
@@ -67,6 +81,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   const [busqueda, setBusqueda] = useState("");
   const [cambiando, setCambiando] = useState<ProductoVenta | null>(null);
   const [creando, setCreando] = useState(false);
+  const [verCuenta, setVerCuenta] = useState(false); // en pantalla ancha la cuenta ya está a la vista
   const [aviso, setAviso] = useState("");
   const [enviando, setEnviando] = useState(false);
   // El cobro que espera el "sí" por ser una suma grande.
@@ -245,6 +260,20 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     );
   }
 
+  const cuenta = (
+    <CuentaLineas
+      lineas={ls}
+      bloqueado={bloqueado}
+      onCantidad={setCambiando}
+      onQuitar={(p) => conCarrito((c) => fijar(c, p.id, 0))}
+    />
+  );
+  const cuantoLleva = cambiando ? (venta.carrito[cambiando.id] ?? 0) : 0;
+  const ponerCantidad = (n: number) => {
+    if (cambiando) conCarrito((c) => fijar(c, cambiando.id, n));
+    setCambiando(null);
+  };
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em] ancho:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -328,12 +357,13 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
                       id={p.id}
                       nombre={p.name}
                       precio={p.salePrice}
+                      unidad={p.unit}
                       iconKey={p.iconKey}
                       cantidad={venta.carrito[p.id] ?? 0}
                       puesto={f * puestos + i}
                       bloqueado={bloqueado}
-                      onAgregar={() => conCarrito((c) => agregar(c, p.id))}
-                      onQuitar={() => conCarrito((c) => quitar(c, p.id))}
+                      onAgregar={() => (sePesa(p.unit) ? setCambiando(p) : conCarrito((c) => agregar(c, p.id)))}
+                      onQuitar={() => conCarrito((c) => (sePesa(p.unit) ? fijar(c, p.id, 0) : quitar(c, p.id)))}
                       onCantidad={() => setCambiando(p)}
                     />
                   ))}
@@ -358,12 +388,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
           {porValor ? (
             <p className="py-2 text-xl">Venta por valor</p>
           ) : (
-            <CuentaLineas
-              lineas={ls}
-              bloqueado={bloqueado}
-              onCantidad={setCambiando}
-              onQuitar={(p) => conCarrito((c) => fijar(c, p.id, 0))}
-            />
+            cuenta
           )}
         </div>
         <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:hidden">
@@ -405,10 +430,23 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
           </p>
         ) : (
           <>
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-[21px]">Son</span>
-              <span className="font-letrero text-[clamp(32px,min(13vw,7vh),50px)] leading-none font-normal">{formatCOP(cobro.total)}</span>
-            </div>
+            {porValor ? (
+              <Son total={cobro.total} />
+            ) : (
+              <>
+                <button
+                  type="button"
+                  aria-label={`Ver la cuenta. Son ${formatCOP(cobro.total)}`}
+                  onClick={() => setVerCuenta(true)}
+                  className="min-h-12 cursor-pointer text-white ancho:hidden"
+                >
+                  <Son total={cobro.total} verCuenta />
+                </button>
+                <div className="hidden ancho:block">
+                  <Son total={cobro.total} />
+                </div>
+              </>
+            )}
             {cobro.rounding.gt(0) && (
               <p className="-mt-1 text-right text-base leading-tight">
                 Vale {formatCOP(valor)}; en efectivo se cobra {formatCOP(cobro.total)}
@@ -449,17 +487,23 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
 
       {confirmar}
 
-      {cambiando && (
-        <CantidadSheet
-          nombre={cambiando.name}
-          cantidad={venta.carrito[cambiando.id] ?? 0}
-          onCerrar={() => setCambiando(null)}
-          onListo={(n) => {
-            conCarrito((c) => fijar(c, cambiando.id, n));
-            setCambiando(null);
-          }}
-        />
+      {verCuenta && !cambiando && !bloqueado && !porValor && ls.length > 0 && (
+        <BottomSheet tienda title="La cuenta" onClose={() => setVerCuenta(false)}>
+          <div className="-mx-2 text-lg">{cuenta}</div>
+          <div className="my-3">
+            <Son total={cobro.total} />
+          </div>
+          <BotonCartulina data-foco contorno onClick={() => setVerCuenta(false)} className="min-h-16 w-full font-letrero text-2xl font-normal">
+            Listo
+          </BotonCartulina>
+        </BottomSheet>
       )}
+      {cambiando &&
+        (sePesa(cambiando.unit) ? (
+          <PesoSheet producto={{ ...cambiando, unit: cambiando.unit }} cantidad={cuantoLleva} onListo={ponerCantidad} onCerrar={() => setCambiando(null)} />
+        ) : (
+          <CantidadSheet nombre={cambiando.name} cantidad={cuantoLleva} onListo={ponerCantidad} onCerrar={() => setCambiando(null)} />
+        ))}
       {creando && (
         <NuevoProductoSheet
           onCerrar={() => setCreando(false)}

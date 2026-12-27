@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
 import Zocalo from "@/components/tienda/Zocalo";
+import { textoCantidadDe } from "@/lib/cantidad";
 import { nombreCanal } from "@/lib/cobro";
 import { formatCOP, money } from "@/lib/money";
 import Cuaderno from "./Cuaderno";
@@ -36,7 +37,7 @@ export default function QuedoFiado({ venta, onOtra }: { venta: VentaHecha; onOtr
           <ul className="text-xl font-extrabold">
             {sale.items.length === 0 && <Renglon que="Venta por valor" cuanto={formatCOP(sale.total)} />}
             {sale.items.map((i, n) => (
-              <Renglon key={n} que={`${i.name} x${i.quantity.replace(".", ",")}`} cuanto={formatCOP(i.subtotal)} />
+              <Renglon key={n} que={i.unit === "UNIDAD" ? `${i.name} x${Number(i.quantity)}` : `${i.name}, ${textoCantidadDe(i.unit, Number(i.quantity))}`} cuanto={formatCOP(i.subtotal)} />
             ))}
             {money(sale.discount).gt(0) && <Renglon que="Descuento" cuanto={`- ${formatCOP(sale.discount)}`} />}
             {pagoEfectivo.gt(0) && <Renglon que="Pagó en efectivo" cuanto={`- ${formatCOP(pagoEfectivo)}`} />}

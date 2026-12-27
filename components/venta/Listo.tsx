@@ -9,6 +9,7 @@ import Calculadora from "@/components/tienda/Calculadora";
 import Moneda from "@/components/tienda/Moneda";
 import Zocalo from "@/components/tienda/Zocalo";
 import { colorBillete } from "@/lib/billetes";
+import type { ProductUnitName } from "@/lib/validators/product";
 import { cambio, nombreCanal, sugerenciasPago } from "@/lib/cobro";
 import { formatCOP } from "@/lib/money";
 import { pulsar } from "@/lib/teclado";
@@ -26,7 +27,7 @@ export interface VentaHecha {
     discount: string;
     transferMethod: string | null;
     customer: { id: string; name: string } | null;
-    items: { name: string; quantity: string; subtotal: string }[];
+    items: { name: string; unit: ProductUnitName; quantity: string; subtotal: string }[];
   };
   /** Lo que debe el cliente después de esta venta (solo si hubo fiado). */
   balance?: string;

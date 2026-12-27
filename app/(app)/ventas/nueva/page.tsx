@@ -14,7 +14,7 @@ export default async function VenderPage() {
   let productos: ProductoVenta[] = [];
   let fallo = false;
   try {
-    productos = (await shelfProducts(store.id)).map(({ id, name, salePrice, iconKey, stock }) => ({ id, name, salePrice, iconKey, stock }));
+    productos = (await shelfProducts(store.id)).map(({ id, name, salePrice, unit, iconKey, stock }) => ({ id, name, salePrice, unit, iconKey, stock }));
   } catch (e) {
     console.error("No se pudo cargar el estante", e instanceof Error ? e.name : "error");
     fallo = true; // la venta por valor sigue disponible

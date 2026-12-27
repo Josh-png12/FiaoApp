@@ -1,17 +1,18 @@
 "use client";
 
-// Crear un producto sin salir de la venta. Por ahora solo por unidad. Solo el dueño llega aquí (la API lo verifica).
+// Crear un producto sin salir de la venta: por unidad (lo normal), libra o kilo. Solo el dueño llega aquí (la API lo verifica).
 import { useRef, useState } from "react";
 import BottomSheet from "@/components/BottomSheet";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
 import { DibujoProducto } from "@/components/tienda/dibujos";
 import { apiSend, goToLogin } from "@/lib/api-client";
+import { porUnidad } from "@/lib/cantidad";
 import type { ProductoVenta } from "@/lib/carrito";
 import { FORMAS, NOMBRES_FORMA, esForma } from "@/lib/formas";
 import { DIBUJO_KEYS, type DibujoKey } from "@/lib/icons";
 import { formatCOP } from "@/lib/money";
 import { uuidv4 } from "@/lib/uuid";
-import { productCreateSchema } from "@/lib/validators/product";
+import { productCreateSchema, type ProductUnitName } from "@/lib/validators/product";
 
 interface Creado {
   product: ProductoVenta;
@@ -32,6 +33,12 @@ const NOMBRES: Record<DibujoKey, string> = {
   jabon: "Jabón",
 };
 
+const UNIDADES: { id: ProductUnitName; nombre: string }[] = [
+  { id: "UNIDAD", nombre: "Por unidad" },
+  { id: "LIBRA", nombre: "Por libra" },
+  { id: "KILO", nombre: "Por kilo" },
+];
+
 const CAMPO = "w-full rounded-[4px] border-2 border-texto bg-white p-3 text-lg text-texto";
 
 export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (r: Creado) => void; onCerrar: () => void }) {
@@ -41,6 +48,7 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
   const [precio, setPrecio] = useState("");
   const [dibujo, setDibujo] = useState<string | null>(null);
   const [cuantos, setCuantos] = useState("");
+  const [unidad, setUnidad] = useState<ProductUnitName>("UNIDAD");
   const [costo, setCosto] = useState("");
   const [error, setError] = useState("");
   const [mas, setMas] = useState(false);
@@ -53,10 +61,10 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
       clientId: clientId.current,
       name: nombre,
       salePrice: precio,
-      unit: "UNIDAD",
+      unit: unidad,
       iconKey: dibujo,
       ...(costo ? { unitCost: costo } : {}),
-      ...(cuantos ? { initialStock: cuantos } : {}),
+      ...(cuantos ? { initialStock: cuantos.replace(",", ".").replace(/\.$/, "") } : {}),
     };
     const revision = productCreateSchema.safeParse(cuerpo);
     if (!revision.success) {
@@ -69,8 +77,8 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
     setEnviando(true);
     const r = await apiSend<Creado>("/api/productos", "POST", cuerpo);
     if (r.ok && r.data?.product) {
-      const { id, name, salePrice, iconKey, stock } = r.data.product;
-      onCreado({ product: { id, name, salePrice, iconKey, stock }, warnings: r.data.warnings ?? [] });
+      const { id, name, salePrice, unit, iconKey, stock } = r.data.product;
+      onCreado({ product: { id, name, salePrice, unit, iconKey, stock }, warnings: r.data.warnings ?? [] });
       return;
     }
     setEnviando(false);
@@ -86,7 +94,7 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
           <input className={CAMPO} value={nombre} maxLength={80} autoComplete="off" onChange={(e) => setNombre(e.target.value)} />
         </label>
         <label className="block">
-          <span className="mb-1 block font-bold">¿A cómo lo vendes?</span>
+          <span className="mb-1 block font-bold">{unidad === "UNIDAD" ? "¿A cómo lo vendes?" : `¿A cómo vendes ${porUnidad(unidad)}?`}</span>
           <input
             className={`${CAMPO} text-2xl font-extrabold`}
             inputMode="numeric"
@@ -109,6 +117,25 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
 
         {mas && (
           <>
+            <div role="group" aria-label="Cómo lo vendes" className="grid grid-cols-3 gap-2">
+              {UNIDADES.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  aria-pressed={unidad === u.id}
+                  onClick={() => {
+                    setUnidad(u.id);
+                    setCuantos("");
+                  }}
+                  className={`min-h-12 min-w-0 rounded-[4px] border-2 border-texto bg-white px-1 text-base ${
+                    unidad === u.id ? "outline-4 outline-texto outline-solid" : ""
+                  }`}
+                >
+                  {unidad === u.id && "✓ "}
+                  {u.nombre}
+                </button>
+              ))}
+            </div>
             <fieldset>
               <legend className="mb-1 font-bold">Su dibujo</legend>
               <div className="grid grid-cols-4 gap-2">
@@ -131,17 +158,20 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
               </div>
             </fieldset>
             <label className="block">
-              <span className="mb-1 block font-bold">¿Cuántos tienes?</span>
+              <span className="mb-1 block font-bold">
+                {unidad === "UNIDAD" ? "¿Cuántos tienes?" : unidad === "LIBRA" ? "¿Cuántas libras tienes?" : "¿Cuántos kilos tienes?"}
+              </span>
               <input
                 className={CAMPO}
-                inputMode="numeric"
+                inputMode={unidad === "UNIDAD" ? "numeric" : "decimal"}
                 autoComplete="off"
+                maxLength={10}
                 value={cuantos}
-                onChange={(e) => setCuantos(soloDigitos(e.target.value, 6))}
+                onChange={(e) => setCuantos(unidad === "UNIDAD" ? soloDigitos(e.target.value, 6) : e.target.value.replace(/[^\d.,]/g, ""))}
               />
             </label>
             <label className="block">
-              <span className="mb-1 block font-bold">¿Cuánto te cuesta cada uno?</span>
+              <span className="mb-1 block font-bold">{unidad === "UNIDAD" ? "¿Cuánto te cuesta cada uno?" : `¿Cuánto te cuesta ${porUnidad(unidad)}?`}</span>
               <input
                 className={CAMPO}
                 inputMode="numeric"

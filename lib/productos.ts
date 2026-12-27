@@ -170,7 +170,7 @@ export const SHELF_LIMIT = 500;
 /**
  * El estante de la pantalla de vender, en UNA consulta. El orden NO cambia durante el día: primero los 8 más vendidos
  * ANTES de hoy (día de Bogotá), luego los demás por nombre y al final los creados hoy, en el orden en que se crearon.
- * Solo activos y por unidad (libra y kilo llegan en el paso 3b). NUNCA consulta el costo: son datos de la página.
+ * Solo activos (unidad, libra y kilo). NUNCA consulta el costo: son datos de la página.
  */
 export async function shelfProducts(storeId: string, now = new Date()): Promise<ProductDTO[]> {
   const since = new Date(now.getTime() - FREQUENT_DAYS * 24 * 3600_000);
@@ -186,7 +186,7 @@ export async function shelfProducts(storeId: string, now = new Date()): Promise<
                            WHERE i."storeId" = $1 AND s."voidedAt" IS NULL AND s."soldAt" >= ($2::timestamptz AT TIME ZONE 'UTC')
                              AND s."soldAt" < ($3::timestamptz AT TIME ZONE 'UTC')
                            GROUP BY i."productId") f ON f."productId" = x.id
-              WHERE x."storeId" = $1 AND x."isActive" AND x.unit = 'UNIDAD') p
+              WHERE x."storeId" = $1 AND x."isActive") p
       ORDER BY CASE WHEN p.times > 0 AND p.puesto <= ${FREQUENT_LIMIT} THEN p.puesto END,
                p.nuevo, CASE WHEN p.nuevo THEN p."createdAt" END, p.sort_key, p.id
       LIMIT ${SHELF_LIMIT}`,
