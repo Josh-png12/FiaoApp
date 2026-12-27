@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { VENTA_VACIA, claveDeVenta, leerVenta, olvidarVentas, type Almacen } from "./venta-guardada";
+
+function almacen(inicial: Record<string, string>): Almacen & { datos: Map<string, string> } {
+  const datos = new Map(Object.entries(inicial));
+  return {
+    datos,
+    getItem: (k) => datos.get(k) ?? null,
+    setItem: (k, v) => void datos.set(k, v),
+    removeItem: (k) => void datos.delete(k),
+    key: (i) => [...datos.keys()][i] ?? null,
+    get length() {
+      return datos.size;
+    },
+  };
+}
+
+describe("venta guardada", () => {
+  it("se separa por tienda y usuario", () => {
+    expect(new Set([claveDeVenta("a", "1"), claveDeVenta("a", "2"), claveDeVenta("b", "1")]).size).toBe(3);
+  });
+  it("lee lo que guardó", () => {
+    const v = { modo: "valor" as const, carrito: { h: 2 }, valor: 8500 };
+    expect(leerVenta(JSON.stringify(v))).toEqual(v);
+  });
+  it("descarta lo que no entiende", () => {
+    expect(leerVenta(null)).toEqual(VENTA_VACIA);
+    expect(leerVenta("{roto")).toEqual(VENTA_VACIA);
+    expect(leerVenta('{"modo":"x","carrito":{"h":-1,"p":1.5,"c":"2"},"valor":-3}')).toEqual(VENTA_VACIA);
+  });
+  it("al salir borra las ventas guardadas y nada más", () => {
+    const s = almacen({ [claveDeVenta("a", "1")]: "{}", [claveDeVenta("b", "2")]: "{}", otra: "x" });
+    olvidarVentas(s);
+    expect([...s.datos.keys()]).toEqual(["otra"]);
+  });
+});

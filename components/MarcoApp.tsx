@@ -4,8 +4,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export const RUTA_VENDER = "/ventas";
-const SIN_NAVEGACION = ["/ventas/nueva"];
+export const RUTA_VENDER = "/ventas/nueva";
+const SIN_NAVEGACION = [RUTA_VENDER];
 
 const svg = (children: React.ReactNode) => (
   <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

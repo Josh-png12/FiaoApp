@@ -8,7 +8,7 @@
 //   - includeCost = false: el costo ni se consulta ni viaja (la clave se omite).
 //
 // VIAJES A LA BD (sin contar la sesión):
-//   listar / frecuentes .................. 1
+//   listar / frecuentes / estante ........ 1
 //   crear sin / con existencias .......... 4 / 5   (BEGIN, clientId+nombre, INSERT, [INSERT entrada], COMMIT)
 //   editar .............................. 5       (+1 si cambia la unidad, +1 si cambia el nombre)
 // =====================================================================
@@ -161,6 +161,33 @@ export async function frequentProducts(storeId: string, includeCost: boolean, no
     since.toISOString()
   )) as ProductRow[];
   return rows.map((r) => toDTO(r, includeCost));
+}
+
+/** Tope de productos que se cargan en la pantalla de vender. */
+export const SHELF_LIMIT = 500;
+
+/**
+ * El estante de la pantalla de vender, en UNA consulta: primero los 8 más vendidos y luego los demás por nombre.
+ * Solo activos y por unidad (libra y kilo llegan en el paso 3b). NUNCA consulta el costo: son datos de la página.
+ */
+export async function shelfProducts(storeId: string, now = new Date()): Promise<ProductDTO[]> {
+  const since = new Date(now.getTime() - FREQUENT_DAYS * 24 * 3600_000);
+  const rows = (await prisma.$queryRawUnsafe(
+    `SELECT ${columns(false)}
+       FROM (SELECT x.*, lower(x.name) AS sort_key,
+                    ROW_NUMBER() OVER (ORDER BY COALESCE(f.n, 0) DESC, lower(x.name), x.id) AS puesto
+               FROM "Product" x
+               LEFT JOIN (SELECT i."productId", COUNT(*) AS n FROM "SaleItem" i
+                            JOIN "Sale" s ON s.id = i."saleId" AND s."storeId" = i."storeId"
+                           WHERE i."storeId" = $1 AND s."voidedAt" IS NULL AND s."soldAt" >= ($2::timestamptz AT TIME ZONE 'UTC')
+                           GROUP BY i."productId") f ON f."productId" = x.id
+              WHERE x."storeId" = $1 AND x."isActive" AND x.unit = 'UNIDAD') p
+      ORDER BY LEAST(p.puesto, ${FREQUENT_LIMIT + 1}), p.sort_key, p.id
+      LIMIT ${SHELF_LIMIT}`,
+    storeId,
+    since.toISOString()
+  )) as ProductRow[];
+  return rows.map((r) => toDTO(r, false));
 }
 
 type Db = Prisma.TransactionClient | typeof prisma;
