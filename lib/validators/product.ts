@@ -12,7 +12,7 @@ const QUANTITY = /^(0|[1-9]\d*)(\.\d{1,3})?$/;
 const QUANTITY_MESSAGE = "Escribe una cantidad válida (por ejemplo 2 o 0.5)";
 
 /** Cadena decimal → Decimal. Que en UNIDAD sea entera se revisa aparte, porque depende del producto. */
-const quantity = (min: "cero" | "positiva") =>
+export const quantityField = (min: "cero" | "positiva") =>
   z
     .string({ required_error: QUANTITY_MESSAGE, invalid_type_error: QUANTITY_MESSAGE })
     .superRefine((v, ctx) => {
@@ -50,7 +50,7 @@ export const productCreateSchema = z.object({
   /** Costo por unidad, libra o kilo. Sin dato = sin costo (nunca 0). */
   unitCost: amountField.nullish(),
   /** Con dato (0 incluido) el producto nace llevando inventario. */
-  initialStock: quantity("cero").nullish(),
+  initialStock: quantityField("cero").nullish(),
 });
 
 export const productPatchSchema = z
@@ -67,7 +67,7 @@ export const productPatchSchema = z
 
 export const stockEntrySchema = z.object({
   clientId: clientIdField,
-  quantity: quantity("positiva"),
+  quantity: quantityField("positiva"),
   /** Lo que costó todo el lote. Opcional. */
   totalCost: amountField.nullish(),
 });

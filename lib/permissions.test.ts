@@ -5,6 +5,9 @@ import { ACTIONS, PERMISSIONS, can, isAction, type Action, type Role } from "./p
 // nueva a PERMISSIONS, este test falla hasta que se decida aquí su política.
 const EXPECTED: Record<Action, { OWNER: boolean; EMPLOYEE: boolean }> = {
   "sale.create": { OWNER: true, EMPLOYEE: true },
+  "sale.read": { OWNER: true, EMPLOYEE: true },
+  "sale.price.override": { OWNER: true, EMPLOYEE: false },
+  "sale.discount": { OWNER: true, EMPLOYEE: false },
   "fiado.create": { OWNER: true, EMPLOYEE: true },
   "payment.create": { OWNER: true, EMPLOYEE: true },
   "customer.read": { OWNER: true, EMPLOYEE: true },

@@ -16,7 +16,9 @@ export class HttpError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
-    message: string
+    message: string,
+    /** Datos que la pantalla necesita para actualizarse (van junto a error y code). */
+    public readonly details?: Record<string, unknown>
   ) {
     super(message);
     this.name = "HttpError";
@@ -46,7 +48,10 @@ export function tooManyRequests(retryAfterSeconds: number): NextResponse<ErrorBo
 
 /** Convierte un error en la respuesta única. Lo desconocido es 500 genérico (nunca se filtra el detalle). */
 export function errorResponse(e: unknown): NextResponse<ErrorBody> {
-  if (e instanceof HttpError) return jsonError(e.status, e.code, e.message);
+  if (e instanceof HttpError) {
+    if (e.details) return NextResponse.json({ ...e.details, error: e.message, code: e.code }, { status: e.status });
+    return jsonError(e.status, e.code, e.message);
+  }
   console.error("[api] error no controlado:", e instanceof Error ? e.name : typeof e);
   return jsonError(500, "INTERNAL", "Algo salió mal. Intenta de nuevo.");
 }

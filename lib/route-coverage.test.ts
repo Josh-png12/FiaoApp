@@ -40,6 +40,9 @@ describe("cobertura: todos los route handlers pasan por route()", () => {
       "app/api/productos/[id]/stock/route.ts",
       "app/api/productos/route.ts",
       "app/api/stock/[id]/anular/route.ts",
+      "app/api/ventas/[id]/anular/route.ts",
+      "app/api/ventas/[id]/route.ts",
+      "app/api/ventas/route.ts",
     ]);
   });
 

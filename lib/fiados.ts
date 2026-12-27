@@ -59,6 +59,8 @@ export interface MovementDTO {
   voidReason: string | null;
   /** Saldo del cliente después de este movimiento. */
   balanceAfter: string;
+  /** Fiado que NO se anula desde la ficha: viene de una venta (con productos o pagada en parte) y se anula desde ella. */
+  voidFromSale: boolean;
 }
 
 // ---------- SQL de saldo (siempre con storeId) ----------
@@ -67,7 +69,7 @@ const FIADO_POR_CLIENTE = `SELECT v."customerId", SUM(${FIADO.monto}) AS credit 
   WHERE v."storeId" = $1 AND ${FIADO.condicion} AND v."voidedAt" IS NULL AND v."customerId" IS NOT NULL
   GROUP BY v."customerId"`;
 
-const BALANCE_EXPR = (store: string, customer: string) =>
+export const BALANCE_EXPR = (store: string, customer: string) =>
   `(COALESCE((SELECT SUM(${FIADO.monto}) FROM "Sale" v WHERE v."storeId" = ${store} AND v."customerId" = ${customer} AND ${FIADO.condicion} AND v."voidedAt" IS NULL), 0)` +
   ` - COALESCE((SELECT SUM(amount) FROM "Payment" WHERE "storeId" = ${store} AND "customerId" = ${customer} AND "voidedAt" IS NULL), 0))`;
 
@@ -181,15 +183,17 @@ export async function getCustomer(storeId: string, customerId: string): Promise<
 interface RawMovement extends LedgerMovement {
   note: string | null;
   voidReason: string | null;
+  voidFromSale: boolean;
 }
 
 /** Todos los movimientos del cliente (fiados + abonos) en UNA consulta. */
 async function loadMovements(storeId: string, customerId: string): Promise<RawMovement[]> {
   const rows = (await prisma.$queryRawUnsafe(
-    `SELECT 'FIADO' AS kind, v.id, ${FIADO.monto} AS amount, v."soldAt" AS at, v."createdAt", v.note, v."voidedAt", v."voidReason"
+    `SELECT 'FIADO' AS kind, v.id, ${FIADO.monto} AS amount, v."soldAt" AS at, v."createdAt", v.note, v."voidedAt", v."voidReason",
+            (${FIADO.monto} <> v.total OR EXISTS (SELECT 1 FROM "SaleItem" i WHERE i."saleId" = v.id AND i."storeId" = v."storeId")) AS "voidFromSale"
        FROM "Sale" v WHERE v."storeId" = $1 AND v."customerId" = $2 AND ${FIADO.condicion}
      UNION ALL
-     SELECT 'ABONO', p.id, p.amount, p."paidAt", p."createdAt", p.note, p."voidedAt", p."voidReason"
+     SELECT 'ABONO', p.id, p.amount, p."paidAt", p."createdAt", p.note, p."voidedAt", p."voidReason", false
        FROM "Payment" p WHERE p."storeId" = $1 AND p."customerId" = $2`,
     storeId,
     customerId
@@ -202,6 +206,7 @@ async function loadMovements(storeId: string, customerId: string): Promise<RawMo
     note: string | null;
     voidedAt: Date | null;
     voidReason: string | null;
+    voidFromSale: boolean;
   }>;
   return rows.map((r) => ({ ...r, amount: r.amount.toString() }));
 }
@@ -215,6 +220,7 @@ const toMovementDTO = (r: StatementRow<RawMovement>): MovementDTO => ({
   voided: r.voided,
   voidReason: r.voidReason,
   balanceAfter: moneyToString(r.balanceAfter),
+  voidFromSale: r.voidFromSale,
 });
 
 export interface MovementsPage {

@@ -350,7 +350,8 @@ Orden al crear: BEGIN → bloqueo del cliente (si hay fiado) → una lectura (cl
 | Anular (sin / con fiado) | 4 / 5 | 320–400 ms |
 | Productos (lista con stock y frecuentes) | 1 | 80 ms |
 
-Son presupuestos; las pruebas cuentan las consultas, como en `fiados.int.test.ts`.
+Son presupuestos; las pruebas cuentan las consultas, como en `fiados.int.test.ts`. Una venta de contado que además
+anota el cliente suma 1 (lo comprueba y lo bloquea).
 
 ### j) Fecha de la venta y preparación para offline — Decidido: D12
 
@@ -432,6 +433,13 @@ Todo con `route()`, errores `{ error, code }`, montos como cadena de dígitos, c
   Si `listPrice` ya no es el del producto → 409 `PRICE_CHANGED` para cualquier rol (así una pantalla vieja no se convierte
   en un cambio de precio). Si `unitPrice` difiere de `listPrice`, es un cambio deliberado: solo OWNER.
 - Respuesta 201/200: `{ ok, created, sale, balance?, warnings: [{ productId, name, stock }] }`.
+- `items` ausente = venta por valor; `[]` = 400; máximo 100 líneas; un producto puede repetirse.
+- **El `clientId` se mira primero**: si ya existe, 200 con esa venta aunque el precio haya cambiado o el producto o el
+  cliente estén archivados.
+- `PRICE_CHANGED` trae además `products: [{ id, name, salePrice }]`. `transferMethod` sin `transfer` (o al revés): 400.
+- `customerId` sin fiado es opcional: se guarda (sirve al filtro `cliente`) y puede ser un cliente archivado.
+- Bloqueos: cliente (`FOR UPDATE` si hay fiado) y luego productos por id (`FOR SHARE`); `soldAt` se toma después, con el
+  mismo reloj (el del servidor) que `trackStockSince`.
 
 **`GET /api/ventas`** (`sale.read`): `?cursor=&desde=YYYY-MM-DD&hasta=YYYY-MM-DD&medio=efectivo|transferencia|fiado&cliente=id`.
 30 por página, de la más reciente a la más vieja, con cursor por `(soldAt, id)` resuelto en SQL.
@@ -726,6 +734,8 @@ rápido, frecuentes, advertencias, confirmación de monto grande y medio en la h
 - **Acepta si**: Vender → producto → Cobrar en efectivo guarda en 3 toques (C8); las cuatro formas de cobro funcionan;
   el abono en efectivo no suma toques; nada se tapa con la navegación a 320 px; lo revisas tú en un celular.
 - **Pruebas**: las de funciones puras de la pantalla (totales, vuelto, gramos a libra/kilo); guion manual de toques.
+- **Ficha del cliente**: ocultar "Anular" en los movimientos con `voidFromSale: true` (ventas con productos o pagadas en
+  parte): la API de fiados responde 404 para ellos; se anulan desde la venta.
 - **Se puede probar**: vender y abonar de principio a fin.
 - **Prompt**: «Implementa el paso 3 de docs/SPRINT2-VENTAS.md reutilizando AmountInput y BottomSheet. No toques la página /hoy.»
 
