@@ -797,3 +797,10 @@ Ninguna: P1–P4 quedaron respondidas (ver "Decisiones aprobadas").
 - El estante incluye libra y kilo, con "la libra" / "el kilo". Al tocarlos: ¼, ½, 1 (cada uno con su valor) u otra
   cantidad en libras/kilos o gramos (libra = 500 g). Elegir reemplaza la cantidad que llevaba. Máximo 3 decimales.
 - Al crear un producto, "Por unidad / libra / kilo" está en "Más datos", con unidad elegida.
+
+### Precio y descuento en la pantalla (hecho en 3c, solo OWNER)
+
+- Desde la cuenta: "precio" en cada línea (se ve el normal tachado) y "Hacer descuento" sobre el total.
+- Rebajar **más del 30 %** (línea o total) pide confirmar.
+- Si cambian las líneas, el descuento se quita y se avisa; con PRICE_CHANGED se quitan precios puestos y descuento.
+- El EMPLOYEE no ve los controles (y la API los rechaza). La venta por valor no lleva descuento.

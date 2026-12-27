@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   agregar,
   avisosDeStock,
+  bajaMucho,
   cobroEnEfectivo,
   fijar,
   filtrar,
@@ -102,5 +103,16 @@ describe("libra y kilo en la venta", () => {
   });
   it("lo que se cuenta por unidades no admite fracciones", () => {
     expect(reconciliar({ q: 0.5, h: 0.5 }, [queso, huevo])).toEqual({ carrito: { q: 0.5 }, quitados: 1 });
+  });
+});
+
+describe("precio cambiado y descuento", () => {
+  it("la línea se cobra al precio puesto, y el del producto no cambia", () => {
+    const [l] = lineas(todos, { h: 3 }, { h: 600 });
+    expect([l.precio.toFixed(), l.subtotal.toFixed(), l.producto.salePrice]).toEqual(["600", "1800", "700.00"]);
+  });
+  it("pide confirmar solo si baja MÁS del 30 %", () => {
+    const antes = new Decimal(1000);
+    expect([700, 699, 1200, 1].map((n) => bajaMucho(antes, new Decimal(n)))).toEqual([false, true, false, true]);
   });
 });

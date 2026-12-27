@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VENTA_VACIA, claveDeVenta, leerVenta, olvidarVentas, type Almacen } from "./venta-guardada";
+import { conOtraCuenta } from "./venta-guardada";
 
 function almacen(inicial: Record<string, string>): Almacen & { datos: Map<string, string> } {
   const datos = new Map(Object.entries(inicial));
@@ -41,5 +42,18 @@ describe("venta guardada", () => {
     const s = almacen({ [clave]: JSON.stringify({ pendiente: { clientId: "x", amount: "500", cash: "500" } }) });
     olvidarVentas(s);
     expect([...s.datos.keys()]).toEqual([clave]);
+  });
+});
+
+describe("precios y descuento guardados", () => {
+  const v = { ...VENTA_VACIA, carrito: { a: 1, b: 2 }, precios: { a: 500, b: 900 }, descuento: 100 };
+  it("sobreviven a recargar", () => {
+    expect(leerVenta(JSON.stringify(v))).toEqual(v);
+    expect(leerVenta('{"carrito":{"a":1},"precios":{"a":-5,"z":9},"descuento":1.5}')).toEqual({ ...VENTA_VACIA, carrito: { a: 1 } });
+  });
+  it("si cambia la cuenta se quita el descuento, y el precio de lo que ya no está", () => {
+    expect(conOtraCuenta(v, { b: 2, a: 1 })).toBe(v);
+    expect(conOtraCuenta(v, { a: 3 })).toEqual({ ...VENTA_VACIA, carrito: { a: 3 }, precios: { a: 500 } });
+    expect(conOtraCuenta(v, {})).toEqual(VENTA_VACIA);
   });
 });

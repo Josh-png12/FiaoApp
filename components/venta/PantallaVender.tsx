@@ -15,6 +15,7 @@ import Zocalo from "@/components/tienda/Zocalo";
 import {
   agregar,
   avisosDeStock,
+  bajaMucho,
   cobroEnEfectivo,
   filtrar,
   fijar,
@@ -23,21 +24,23 @@ import {
   reconciliar,
   repisas,
   valorDeLineas,
+  type Linea,
   type ProductoVenta,
 } from "@/lib/carrito";
-import { sePesa } from "@/lib/cantidad";
+import { porUnidad, sePesa } from "@/lib/cantidad";
 import { apiSend, goToLogin } from "@/lib/api-client";
 import { aplicarPrecios, comoSePaga, cuerpoVenta, desenlace, totalDelCuerpo, type CuerpoVenta, type Pago } from "@/lib/cobro";
 import { MAX_AMOUNT, SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
 import { pulsar, type Tecla } from "@/lib/teclado";
 import { uuidv4 } from "@/lib/uuid";
-import { VENTA_VACIA, claveDeVenta, leerVenta, type VentaGuardada } from "@/lib/venta-guardada";
+import { VENTA_VACIA, claveDeVenta, conOtraCuenta, leerVenta, type VentaGuardada } from "@/lib/venta-guardada";
 import CantidadSheet from "./CantidadSheet";
 import CuentaLineas from "./CuentaLineas";
 import Fiar from "./Fiar";
 import QuedoFiado from "./QuedoFiado";
 import Transferencia from "./Transferencia";
 import Listo, { type VentaHecha } from "./Listo";
+import MontoSheet from "./MontoSheet";
 import NuevoProductoSheet from "./NuevoProductoSheet";
 import PesoSheet from "./PesoSheet";
 import { useColumnas } from "./useColumnas";
@@ -70,9 +73,11 @@ interface Props {
   productos: ProductoVenta[];
   falloAlCargar: boolean;
   puedeCrear: boolean;
+  puedeCambiarPrecio: boolean;
+  puedeDescontar: boolean;
 }
 
-export default function PantallaVender({ tienda, storeId, userId, productos: delServidor, falloAlCargar, puedeCrear }: Props) {
+export default function PantallaVender({ tienda, storeId, userId, productos: delServidor, falloAlCargar, puedeCrear, puedeCambiarPrecio, puedeDescontar }: Props) {
   const router = useRouter();
   const clave = claveDeVenta(storeId, userId);
   const [productos, setProductos] = useState(delServidor);
@@ -82,6 +87,8 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   const [cambiando, setCambiando] = useState<ProductoVenta | null>(null);
   const [creando, setCreando] = useState(false);
   const [verCuenta, setVerCuenta] = useState(false); // en pantalla ancha la cuenta ya está a la vista
+  const [conPrecio, setConPrecio] = useState<Linea | null>(null);
+  const [descontando, setDescontando] = useState(false);
   const [aviso, setAviso] = useState("");
   const [enviando, setEnviando] = useState(false);
   // El cobro que espera el "sí" por ser una suma grande.
@@ -118,13 +125,15 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     if (!cargada || falloAlCargar || venta.pendiente) return;
     const r = reconciliar(venta.carrito, productos);
     if (r.quitados === 0) return;
-    setVenta((v) => ({ ...v, carrito: r.carrito }));
+    setVenta((v) => conOtraCuenta(v, r.carrito));
     setAviso("Quitamos de la venta un producto que ya no está en tu estante.");
   }, [cargada, falloAlCargar, productos, venta.carrito, venta.pendiente]);
 
   const porValor = venta.modo === "valor";
-  const ls = lineas(productos, venta.carrito);
-  const valor = porValor ? money(venta.valor) : valorDeLineas(ls);
+  const ls = lineas(productos, venta.carrito, puedeCambiarPrecio ? venta.precios : {});
+  const subtotal = valorDeLineas(ls);
+  const descuento = !porValor && puedeDescontar && subtotal.gt(venta.descuento ?? 0) ? (venta.descuento ?? 0) : 0;
+  const valor = porValor ? money(venta.valor) : subtotal.minus(descuento);
   const cobro = cobroEnEfectivo(valor);
   const demasiado = valor.gt(MAX_AMOUNT);
   const avisos = porValor ? [] : avisosDeStock(ls);
@@ -138,8 +147,16 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     setVenta((v) => ({ ...v, ...nueva }));
   };
   const conCarrito = (f: (c: VentaGuardada["carrito"]) => VentaGuardada["carrito"]) => {
-    setAviso("");
-    setVenta((v) => ({ ...v, carrito: f(v.carrito) }));
+    const nueva = conOtraCuenta(venta, f(venta.carrito));
+    setAviso(venta.descuento && !nueva.descuento && nueva !== venta ? "Quitamos el descuento porque cambió la cuenta." : "");
+    setVenta((v) => conOtraCuenta(v, f(v.carrito)));
+  };
+  const ponerPrecio = (p: ProductoVenta, precio: number | null) => {
+    const precios = { ...venta.precios };
+    if (precio === null || money(precio).equals(p.salePrice)) delete precios[p.id];
+    else precios[p.id] = precio;
+    cambiar({ precios, descuento: undefined });
+    setConPrecio(null);
   };
   /** Se escribe de una vez (no en un efecto): debe quedar aunque se recargue o se salga mientras se envía. */
   const guardarYa = (v: VentaGuardada, soloSiPendiente?: string) => {
@@ -179,6 +196,10 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
         const nuevo = aplicarPrecios(productos, r.details);
         setProductos(nuevo.productos);
         setAviso(nuevo.mensaje);
+        // Lo rebajado era sobre el precio viejo: se vuelve a decidir.
+        const { precios: _p, descuento: _d, ...sinRebajas } = libre;
+        guardarYa(sinRebajas);
+        setVenta(sinRebajas);
       } else {
         setAviso(r.message);
       }
@@ -200,7 +221,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   /** Un identificador nuevo por intento; los reintentos reusan el cuerpo pendiente. */
   const cobrar = (pago: Pago, fiadoA?: string) => {
     const suma = pago.tipo === "efectivo" ? cobro.total : valor;
-    const hacer = () => void enviar(cuerpoVenta(uuidv4(), valor, pago, porValor ? undefined : ls), false, fiadoA);
+    const hacer = () => void enviar(cuerpoVenta(uuidv4(), valor, pago, porValor ? undefined : ls, descuento), false, fiadoA);
     if (suma.lt(SOFT_CONFIRM_AMOUNT)) return hacer();
     const boton = pago.tipo === "efectivo" ? "Sí, cobrar en efectivo" : pago.tipo === "fiado" ? "Sí, fiar" : "Sí, me pagó por transferencia";
     setPorConfirmar({ boton, suma, hacer });
@@ -266,6 +287,9 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
       bloqueado={bloqueado}
       onCantidad={setCambiando}
       onQuitar={(p) => conCarrito((c) => fijar(c, p.id, 0))}
+      onPrecio={puedeCambiarPrecio ? setConPrecio : undefined}
+      descuento={descuento}
+      onDescuento={puedeDescontar ? () => setDescontando(true) : undefined}
     />
   );
   const cuantoLleva = cambiando ? (venta.carrito[cambiando.id] ?? 0) : 0;
@@ -487,7 +511,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
 
       {confirmar}
 
-      {verCuenta && !cambiando && !bloqueado && !porValor && ls.length > 0 && (
+      {verCuenta && !cambiando && !conPrecio && !descontando && !bloqueado && !porValor && ls.length > 0 && (
         <BottomSheet tienda title="La cuenta" onClose={() => setVerCuenta(false)}>
           <div className="-mx-2 text-lg">{cuenta}</div>
           <div className="my-3">
@@ -497,6 +521,55 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             Listo
           </BotonCartulina>
         </BottomSheet>
+      )}
+      {conPrecio && !bloqueado && (
+        <MontoSheet
+          titulo={`Precio de ${conPrecio.producto.name}`}
+          ayuda={`Normal: ${formatCOP(conPrecio.producto.salePrice)} ${porUnidad(conPrecio.producto.unit)}. Solo cambia en esta venta.`}
+          inicial={conPrecio.precio.toNumber()}
+          revisar={(n) => ({
+            sirve: n > 0,
+            texto: n > 0 ? "" : "Escribe el precio",
+            pregunta: bajaMucho(money(conPrecio.producto.salePrice), money(n))
+              ? `Baja más del 30 %: de ${formatCOP(conPrecio.producto.salePrice)} a ${formatCOP(n)}. ¿Seguro?`
+              : undefined,
+          })}
+          onListo={(n) => ponerPrecio(conPrecio.producto, n)}
+          onCerrar={() => setConPrecio(null)}
+          deshacer={
+            conPrecio.precio.equals(conPrecio.producto.salePrice)
+              ? undefined
+              : { texto: "Volver al precio normal", hacer: () => ponerPrecio(conPrecio.producto, null) }
+          }
+        />
+      )}
+      {descontando && !bloqueado && ls.length > 0 && (
+        <MontoSheet
+          titulo="Hacer descuento"
+          ayuda={`La cuenta es ${formatCOP(subtotal)}. ¿Cuánto le rebajas?`}
+          inicial={descuento}
+          revisar={(n) => ({
+            sirve: subtotal.gt(n),
+            texto: subtotal.gt(n) ? `Queda en ${formatCOP(subtotal.minus(n))}` : "El descuento tiene que ser menor que la cuenta",
+            pregunta: bajaMucho(subtotal, subtotal.minus(n)) ? `Rebajas más del 30 %: queda en ${formatCOP(subtotal.minus(n))}. ¿Seguro?` : undefined,
+          })}
+          onListo={(n) => {
+            cambiar({ descuento: n || undefined });
+            setDescontando(false);
+          }}
+          onCerrar={() => setDescontando(false)}
+          deshacer={
+            descuento > 0
+              ? {
+                  texto: "Quitar el descuento",
+                  hacer: () => {
+                    cambiar({ descuento: undefined });
+                    setDescontando(false);
+                  },
+                }
+              : undefined
+          }
+        />
       )}
       {cambiando &&
         (sePesa(cambiando.unit) ? (

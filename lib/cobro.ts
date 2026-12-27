@@ -14,6 +14,7 @@ export interface CuerpoVenta {
   clientId: string;
   items?: { productId: string; quantity: string; listPrice: string; unitPrice: string }[];
   amount: string;
+  discount?: string;
   cash?: string;
   transfer?: string;
   transferMethod?: TransferMethod;
@@ -34,16 +35,20 @@ export type Pago =
   /** `pagaAhora` es menor que la venta; `canal` null = en efectivo. */
   | { tipo: "fiado"; customerId: string; pagaAhora: number; canal: TransferMethod | null };
 
-export function cuerpoVenta(clientId: string, valor: Decimal, pago: Pago, lineas?: Linea[]): CuerpoVenta {
+/** `valor` es lo que vale la venta YA con el descuento; `descuento` solo viaja en ventas con líneas. */
+export function cuerpoVenta(clientId: string, valor: Decimal, pago: Pago, lineas?: Linea[], descuento = 0): CuerpoVenta {
   const amount = valor.toFixed(0);
   const base = {
     clientId,
     ...(lineas
       ? {
-          items: lineas.map((l) => {
-            const precio = new Decimal(l.producto.salePrice).toFixed(0);
-            return { productId: l.producto.id, quantity: String(l.cantidad), listPrice: precio, unitPrice: precio };
-          }),
+          items: lineas.map((l) => ({
+            productId: l.producto.id,
+            quantity: String(l.cantidad),
+            listPrice: new Decimal(l.producto.salePrice).toFixed(0),
+            unitPrice: l.precio.toFixed(0),
+          })),
+          ...(descuento > 0 ? { discount: String(descuento) } : {}),
         }
       : {}),
     amount,

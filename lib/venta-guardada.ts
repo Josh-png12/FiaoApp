@@ -3,7 +3,7 @@
 // Una clave por tienda y usuario. Lo que no se entienda se descarta: nunca rompe la pantalla.
 // =====================================================================
 import { cantidadValida } from "@/lib/cantidad";
-import type { Carrito } from "@/lib/carrito";
+import type { Carrito, Precios } from "@/lib/carrito";
 import type { CuerpoVenta } from "@/lib/cobro";
 
 const PREFIJO = "fiaoapp:venta:";
@@ -13,6 +13,9 @@ export interface VentaGuardada {
   modo: "productos" | "valor";
   carrito: Carrito;
   valor: number;
+  /** Solo el dueño: precios cambiados y descuento sobre el total de esta venta. */
+  precios?: Precios;
+  descuento?: number;
   /** Cobro enviado del que no hay respuesta: solo se puede reintentar tal cual. */
   pendiente: CuerpoVenta | null;
   /** A quién se le estaba fiando en el cobro pendiente (solo para poder decirlo). */
@@ -25,6 +28,18 @@ export type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key"
 
 const esEntero = (v: unknown, min: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min;
 
+/**
+ * La venta con otra cuenta. Si cambian las líneas, el descuento se quita (se confirmó contra otro total), y un precio
+ * cambiado solo vive mientras su producto siga en la cuenta.
+ */
+export function conOtraCuenta(v: VentaGuardada, carrito: Carrito): VentaGuardada {
+  const igual = JSON.stringify(Object.entries(carrito).sort()) === JSON.stringify(Object.entries(v.carrito).sort());
+  if (igual) return v;
+  const { precios, descuento: _descuento, ...resto } = v;
+  const quedan = Object.entries(precios ?? {}).filter(([id]) => id in carrito);
+  return { ...resto, carrito, ...(quedan.length ? { precios: Object.fromEntries(quedan) } : {}) };
+}
+
 export function leerVenta(texto: string | null): VentaGuardada {
   try {
     const v = JSON.parse(texto ?? "null");
@@ -33,7 +48,16 @@ export function leerVenta(texto: string | null): VentaGuardada {
     const p = v.pendiente;
     const pendiente = p && typeof p.clientId === "string" && typeof p.amount === "string" && /^[1-9]\d*$/.test(p.amount) ? (p as CuerpoVenta) : null;
     const fiadoA = pendiente && typeof v.fiadoA === "string" ? { fiadoA: v.fiadoA as string } : {};
-    return { modo: v.modo === "valor" ? "valor" : "productos", carrito, valor: esEntero(v.valor, 0) ? v.valor : 0, pendiente, ...fiadoA };
+    const precios = Object.entries(v.precios ?? {}).filter(([id, n]) => id in carrito && esEntero(n, 1));
+    return {
+      modo: v.modo === "valor" ? "valor" : "productos",
+      carrito,
+      valor: esEntero(v.valor, 0) ? v.valor : 0,
+      pendiente,
+      ...fiadoA,
+      ...(precios.length ? { precios: Object.fromEntries(precios) as Precios } : {}),
+      ...(esEntero(v.descuento, 1) ? { descuento: v.descuento as number } : {}),
+    };
   } catch {
     return VENTA_VACIA;
   }

@@ -9,7 +9,7 @@ const ID = "0f8b0f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
 
 describe("lo que se envía", () => {
   it("con productos: pasa el validador de la API, precios en pesos enteros y sin redondear", () => {
-    const c = cuerpoVenta(ID, new Decimal(2100), { tipo: "efectivo" }, [{ producto: huevo, cantidad: 3, subtotal: new Decimal(2100) }]);
+    const c = cuerpoVenta(ID, new Decimal(2100), { tipo: "efectivo" }, [{ producto: huevo, precio: new Decimal(700), cantidad: 3, subtotal: new Decimal(2100) }]);
     expect(c).toEqual({ clientId: ID, items: [{ productId: "h", quantity: "3", listPrice: "700", unitPrice: "700" }], amount: "2100", cash: "2100" });
     expect(saleSchema.safeParse(c).success).toBe(true);
   });
@@ -120,5 +120,20 @@ describe("transferencia y fiado", () => {
     expect(sugerenciasAbono(new Decimal(7300))).toEqual([1000, 2000, 5000]);
     expect(sugerenciasAbono(new Decimal(120000))).toEqual([10000, 20000, 50000, 100000]);
     expect(sugerenciasAbono(new Decimal(1000))).toEqual([]);
+  });
+});
+
+describe("precio cambiado y descuento en el envío", () => {
+  it("viaja el precio de lista, el cobrado y el descuento, y el total cuadra", () => {
+    const linea = {
+      producto: { id: "prod1", name: "Arroz", salePrice: "2800.00", unit: "UNIDAD" as const, iconKey: null, stock: null },
+      precio: new Decimal(2500),
+      cantidad: 2,
+      subtotal: new Decimal(5000),
+    };
+    const c = cuerpoVenta(ID, new Decimal(4500), { tipo: "efectivo" }, [linea], 500);
+    expect(c).toEqual({ clientId: ID, items: [{ productId: "prod1", quantity: "2", listPrice: "2800", unitPrice: "2500" }], discount: "500", amount: "4500", cash: "4500" });
+    expect(saleSchema.safeParse(c).success).toBe(true);
+    expect(cuerpoVenta(ID, new Decimal(5000), { tipo: "efectivo" }, [linea])).not.toHaveProperty("discount");
   });
 });

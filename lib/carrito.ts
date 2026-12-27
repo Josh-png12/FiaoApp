@@ -41,17 +41,28 @@ export function reconciliar(carrito: Carrito, productos: ProductoVenta[]): { car
   return { carrito: Object.fromEntries(entradas), quitados: Object.keys(carrito).length - entradas.length };
 }
 
+/** productId → precio que puso el dueño para esta venta. */
+export type Precios = Record<string, number>;
+
 export interface Linea {
   producto: ProductoVenta;
+  /** A cómo se cobra en esta venta (el del producto, o el que puso el dueño). */
+  precio: Decimal;
   cantidad: number;
   subtotal: Decimal;
 }
 
-export function lineas(productos: ProductoVenta[], carrito: Carrito): Linea[] {
+export function lineas(productos: ProductoVenta[], carrito: Carrito, precios: Precios = {}): Linea[] {
   return productos
     .filter((p) => carrito[p.id])
-    .map((p) => ({ producto: p, cantidad: carrito[p.id], subtotal: subtotalLinea(new Decimal(carrito[p.id]), new Decimal(p.salePrice)) }));
+    .map((p) => {
+      const precio = new Decimal(precios[p.id] ?? p.salePrice);
+      return { producto: p, precio, cantidad: carrito[p.id], subtotal: subtotalLinea(new Decimal(carrito[p.id]), precio) };
+    });
 }
+
+/** Rebajar más del 30 % pide confirmar. */
+export const bajaMucho = (antes: Decimal, despues: Decimal): boolean => despues.lt(antes.times("0.7"));
 
 export const valorDeLineas = (ls: Linea[]): Decimal => sumarSubtotales(ls.map((l) => l.subtotal));
 

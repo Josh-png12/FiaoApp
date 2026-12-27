@@ -28,6 +28,8 @@ export default async function VenderPage() {
       productos={productos}
       falloAlCargar={fallo}
       puedeCrear={can(user.role, "product.write") && can(user.role, "stock.write")}
+      puedeCambiarPrecio={can(user.role, "sale.price.override")}
+      puedeDescontar={can(user.role, "sale.discount")}
     />
   );
 }
