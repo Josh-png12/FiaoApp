@@ -457,7 +457,7 @@ movimiento: 100.000.
 **`GET /api/productos/[id]/stock`** (`stock.write`): entradas del producto, anuladas marcadas, 30 por página con cursor.
 **`POST /api/stock/[id]/anular`** (`stock.void`): `{ "reason": "…" }` → `{ ok, stock }`. De otra tienda o inexistente: 404.
 
-Agregar y anular son unos 5 viajes cada uno.
+Viajes (sin la sesión): agregar 5 (6 si activa el inventario o trae costo), ver entradas 1, anular 2.
 
 | Código | HTTP | Cuándo |
 |---|---|---|
