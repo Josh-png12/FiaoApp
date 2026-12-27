@@ -30,17 +30,19 @@ export default function Transferencia({ valor, onElegir, onVolver }: Props) {
         </h1>
         <p className="font-letrero text-[clamp(44px,15vw,60px)] leading-none font-normal">{formatCOP(valor)}</p>
         <AvisoSinRedondeo valor={valor} />
+        <div className="flex flex-col gap-4 bajo:grid bajo:grid-cols-3 bajo:gap-2">
         {CANALES.map((c) => (
           <BotonCartulina
             key={c.id}
             color={c.id === "NEQUI" ? "rosa" : c.id === "DAVIPLATA" ? "blanco" : "accion"}
             contorno
             onClick={() => protegido(() => onElegir(c.id))}
-            className="min-h-[88px] shrink-0 font-letrero text-[34px] font-normal bajo:min-h-14"
+            className="min-h-[88px] min-w-0 shrink-0 font-letrero text-[34px] font-normal bajo:min-h-16 bajo:px-1 bajo:text-2xl"
           >
             {c.nombre}
           </BotonCartulina>
         ))}
+        </div>
       </main>
     </div>
   );
