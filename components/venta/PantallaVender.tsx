@@ -189,17 +189,18 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
       setHecha({ sale: r.data.sale, balance: r.data.balance, warnings: r.data.warnings ?? [] });
       router.refresh(); // existencias y frecuentes
     } else if (que === "rechazada" && !r.ok) {
-      const libre = { ...venta, pendiente: null };
+      let libre: VentaGuardada = { ...venta, pendiente: null };
+      if (r.code === "PRICE_CHANGED") {
+        // Lo rebajado era sobre el precio viejo: se vuelve a decidir.
+        const { precios: _p, descuento: _d, ...sinRebajas } = libre;
+        libre = sinRebajas;
+      }
       guardarYa(libre, cuerpo.clientId);
       setVenta(libre);
       if (r.code === "PRICE_CHANGED") {
         const nuevo = aplicarPrecios(productos, r.details);
         setProductos(nuevo.productos);
         setAviso(nuevo.mensaje);
-        // Lo rebajado era sobre el precio viejo: se vuelve a decidir.
-        const { precios: _p, descuento: _d, ...sinRebajas } = libre;
-        guardarYa(sinRebajas);
-        setVenta(sinRebajas);
       } else {
         setAviso(r.message);
       }
