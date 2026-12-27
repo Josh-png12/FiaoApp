@@ -43,7 +43,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col overflow-hidden bg-cobrado font-tienda text-lg font-bold text-white [word-spacing:.12em]">
       <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] pt-[max(1.25rem,env(safe-area-inset-top))] pb-5">
-        <div role="status" className="flex items-center justify-between gap-2">
+        <div role="status" className={escribiendo !== null ? "sr-only" : "flex items-center justify-between gap-2"}>
           <div className="min-w-0">
             <h1 ref={titulo} tabIndex={-1} className="m-0 origin-bottom-left -rotate-4 font-letrero text-[clamp(52px,19vw,70px)] leading-[.95] font-normal text-accion outline-none">
               ¡Listo!
@@ -56,7 +56,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
           </svg>
         </div>
 
-        {venta.warnings.length > 0 && (
+        {escribiendo === null && venta.warnings.length > 0 && (
           <ul className="leading-tight">
             {venta.warnings.map((w) => (
               <li key={w.productId}>
@@ -68,7 +68,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
 
         {escribiendo !== null ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 text-texto">
-            <div className="min-h-[340px] flex-1">
+            <div className="min-h-[300px] flex-1">
               <Calculadora
                 titulo="¿Cuánto te dio?"
                 valor={escribiendo}
@@ -144,7 +144,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
       </main>
       <Zocalo>
         {/* Un doble toque en "Cobrar" no debe caer aquí. */}
-        <BotonCartulina onClick={() => Date.now() - desde.current > 500 && onOtra()} className="min-h-[66px] font-letrero text-3xl font-normal">
+        <BotonCartulina color={escribiendo === null ? "accion" : "blanco"} onClick={() => Date.now() - desde.current > 500 && onOtra()} className="min-h-[66px] font-letrero text-3xl font-normal">
           Otra venta
         </BotonCartulina>
       </Zocalo>
