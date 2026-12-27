@@ -10,7 +10,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1, // evita zoom accidental al tocar inputs
+  // Sin maximumScale: quien ve poco tiene que poder ampliar. viewportFit habilita env(safe-area-inset-*).
+  viewportFit: "cover",
   themeColor: "#16a34a",
 };
 

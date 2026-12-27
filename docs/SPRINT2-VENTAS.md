@@ -518,15 +518,15 @@ Los que más vendes
 0,5 lb Queso   $3.500
  ⚠ Quedan 0, vas a vender 0,5
 [ 💵 Cobrar en efectivo $4.900 ]  ← guarda
-[ Otra forma de pago ]
-[ navegación ]
+[ Fiar ]  [ Transferencia ]            (3b)
 ```
 - Tocar un producto `UNIDAD` suma 1. `LIBRA`/`KILO` abre una hoja con ¼, ½, 1 y otra cantidad.
 - Dueño: tocar la línea permite cambiar el precio; enlace "Hacer descuento".
 - Vacío: "Aún no tienes productos. Vende por valor o crea el primero". Carga: tarjetas grises. Error: la venta por valor
   sigue disponible. Los dos botones de cobro quedan fijos encima de la navegación y solo se activan con total > 0.
 
-**Hoja "Otra forma de pago"**
+**Fiar y Transferencia** son botones directos bajo "Cobrar en efectivo" (`DISENO-VISUAL.md` §6, paso 3b); el boceto
+siguiente dice qué piden.
 ```
 Total $4.900
 [ 📲 Nequi ] [ Daviplata ] [ Banco ]   ← guardan

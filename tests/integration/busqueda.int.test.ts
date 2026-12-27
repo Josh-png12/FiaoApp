@@ -39,7 +39,8 @@ describe("productos", () => {
     ["azucar", ["Azúcar"]],
     ["té", ["Te\u0301 verde"]], // nombre guardado con la tilde separada
     ["piña", ["Piña"]],
-    ["pina", []], // la ñ no es una tilde
+    ["pina", ["Piña"]], // la ñ se busca como n
+    ["PIÑA", ["Piña"]],
     ["100%", ["100% Jugo"]],
     ["a_b", ["a_b"]],
     ["'; DROP TABLE \"Product\"; --", []],

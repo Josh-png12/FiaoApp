@@ -95,6 +95,14 @@ describe("crear", () => {
     expect(r.body.warnings).toEqual([expect.objectContaining({ code: "DUPLICATE_NAME" })]);
   });
 
+  it("sin tildes y con ñ como n sigue siendo el mismo nombre", async () => {
+    await crearOk(A.userId, { name: "Piña" });
+    for (const name of ["pina", "PIÑA", "Píña"]) {
+      expect((await crear(A.userId, { name })).body.warnings).toEqual([expect.objectContaining({ code: "DUPLICATE_NAME" })]);
+    }
+    expect((await crear(A.userId, { name: "Pino" })).body.warnings).toEqual([]);
+  });
+
   it.each([
     ["precio cero", { salePrice: "0" }, "NOT_POSITIVE_AMOUNT"],
     ["precio con puntos", { salePrice: "2.200" }, "INVALID_AMOUNT"],

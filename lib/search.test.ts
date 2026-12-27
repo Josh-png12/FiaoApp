@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TILDES, contieneSql, patronContiene } from "./search";
+import { TILDES, contieneSql, patronContiene, plegar } from "./search";
 
 describe("búsqueda sin tildes", () => {
   it("cada letra con tilde tiene su pareja sin tilde", () => {
@@ -7,7 +7,12 @@ describe("búsqueda sin tildes", () => {
     [...TILDES.CON].forEach((c, i) => {
       expect(c.normalize("NFD")[0].toLowerCase()).toBe(TILDES.SIN[i]);
     });
-    expect(TILDES.CON).not.toMatch(/[ñÑ]/);
+  });
+
+  it("la ñ se busca como n, igual en la base y en la pantalla", () => {
+    expect(TILDES.CON).toMatch(/ñÑ/);
+    expect(plegar("PIÑA Café Nídia")).toBe("pina cafe nidia");
+    for (const c of TILDES.CON) expect(plegar(c)).toBe(TILDES.SIN[TILDES.CON.indexOf(c)]);
   });
 
   it("escapa los comodines y no arma patrón para una búsqueda vacía", () => {

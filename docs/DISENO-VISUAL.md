@@ -1,7 +1,12 @@
 # Dirección visual — "los objetos de la tienda"
 
 Dirección del dueño del producto. Este documento la deja escrita, con las mediciones y las pantallas que faltaban.
-Las capturas de referencia **no llegaron** con el encargo: todo sale de la descripción escrita y hay que contrastarlo con ellas.
+La referencia aprobada es `prototipo-vender.html` con sus dos capturas, fuera del repo (`../referencia-diseno/`).
+
+**Si el prototipo y este documento difieren:** manda el **prototipo** en el precio sobre la repisa, el botón de quitar arriba
+a la derecha (área de 48 px), el número de cantidad arriba a la izquierda, los billetes de color fuerte y los botones directos
+de **Fiar** y **Transferencia** (no hay "Otra forma de pago"). Manda este **documento** en los colores corregidos por
+contraste, el contorno de 2 px en amarillo y rosa sobre fondos claros, el foco visible y la calculadora con 7-8-9 arriba.
 
 ## 1. Concepto
 
@@ -54,15 +59,14 @@ Reglas que salen de ahí:
 | Fuente | Uso | Archivo latin (woff2) |
 |---|---|---|
 | Ranchers 400 | letrero, precios, botones | 23.836 B |
-| Asap Condensed 400 | textos | 21.032 B |
-| Asap Condensed 700 | textos destacados | 21.164 B |
-| Kalam 700 | **solo** el cuaderno | 21.964 B |
-| **Total** | | **87.996 B ≈ 86 KB** |
+| Asap Condensed 700 | textos | 22.052 B |
+| Asap Condensed 800 | cifras, teclas y billetes | 22.340 B |
+| **Total en la venta** | | **68.228 B ≈ 67 KB** |
+| Kalam 700 | **solo** el cuaderno (llega con fiar) | 21.964 B |
 
-- Medido sobre los paquetes `@fontsource` 6.0.0. El subconjunto `latin` cubre el español; `latin-ext` no hace falta.
-- Sin Kalam (todas las pantallas menos el cuaderno): 66.032 B ≈ 64 KB. Cada peso extra de Asap suma ≈ 21 KB.
-- Con `next/font/local`: archivos en `app/fonts/` (con la licencia), `variable` por fuente, `display: "swap"` y
-  `preload: false` en Kalam. Nada se pide a servidores externos, y sirve sin conexión cuando exista la PWA.
+- Archivos de los paquetes `@fontsource` (Ranchers y Asap Condensed). El subconjunto `latin` cubre el español.
+- Con `next/font/local`: archivos en `app/fonts/` (con las licencias), `variable` por fuente y `display: "swap"`. Las
+  variables se ponen en el marco de la app, no en el inicio de sesión. Nada se pide a servidores externos.
 
 ## 4. Formas recortadas y foco
 
@@ -77,50 +81,46 @@ Bordes irregulares con `polygon()` de pocos puntos y SVG en línea. Sin imágene
 ## 5. Estante a 320 px
 
 ```
-320 = 8 margen + 96 + 8 + 96 + 8 + 96 + 8 margen
-┌──────────┐
-│  dibujo ②│  64 px; la cantidad va sobre el dibujo
-│ Arroz    │  hasta 2 líneas
-│ [$2.200] │  cartulina; nada encima
-│ [ − quitar ] │  48 px, solo si cantidad > 0
-└══════════┘  repisa
+  ④        [−]     ← número (cambia la cantidad) y quitar, 48 px cada uno
+     dibujo 82 px
+ ══════════════    ← la tabla empieza en el precio
+     [$2.200]      ← cartulina un poco torcida
+     Arroz lb      ← hasta 2 líneas
 ```
-Las piezas van apiladas, así que el precio y "quitar" no se pueden tapar entre sí. Precios de 7 caracteres o más bajan de
-tamaño de letra. Falta comprobarlo en un celular.
+Tres columnas iguales, sin márgenes entre ellas (≈106 px a 320). Número y quitar solo si la cantidad es mayor que 0; caben
+lado a lado. Precios de 8 caracteres o más bajan de tamaño. Falta comprobarlo en un celular.
 
 ## 6. Pantallas
 
-Barra siempre visible (D14), cuatro columnas de 80 px:
+Barra visible en todas menos en `/ventas/nueva`, que tiene flecha para volver (D14), cuatro columnas:
 ```
-[ Hoy ] [ Cuaderno* ] [ ＋VENDER ] [ Ventas ]
+[ Hoy ] [ Fiados ] [ (＋) VENDER ] [ Ventas ]
 ```
-\*El rótulo actual es "Fiados"; no se cambia sin tu visto bueno. Los iconos serían SVG, no emojis.
+Iconos SVG propios, no emojis.
 
-### Vender, con buscador
+### Vender
 ```
-╔ VENDER (letrero) ═══════╗
-[ 🔍 Buscar producto…   ✕ ]
- [dibujo] [dibujo] [dibujo]
- ══════════ repisa ═══════
- [dibujo] [dibujo] [dibujo]
- ══════════ repisa ═══════
-[ 🖩 Vender por valor ]
-[ COBRAR EN EFECTIVO $4.900 ]   ← amarillo
-[ Otra forma de pago ]
-[ barra ]
+[←]  Letrero de la tienda        [ Solo el valor ]  ← rosa
+[ Buscar producto ]
+  dibujos sobre repisas (frecuentes primero)
+▔▔▔▔▔▔▔▔ base roja ondulada ▔▔▔▔▔▔▔▔
+  Son                                    $7.300
+  [ Cobrar en efectivo ]                        ← amarillo
+  [ Fiar ]        [ Transferencia ]             ← directos (llegan en el 3b)
 ```
-Buscar filtra el estante mientras se escribe, sin distinguir tildes. Sin resultados: "No hay «aguacate». Véndelo por valor".
+Vacío: "Toca lo que se lleva". Buscar filtra mientras se escribe, sin tildes y con la ñ como n. Sin resultados:
+"No hay «aguacate». Véndelo por valor".
 
 ### Venta por valor: calculadora
 ```
-┌ pantalla:      $2.000 ┐
+┌ ¿Cuánto vale todo?   $2.000 ┐
  [7][8][9]
  [4][5][6]
  [1][2][3]
- [000][0][⌫]
+ [000][0][Borrar]
 [ COBRAR EN EFECTIVO ]
 ```
-Teclas ≥ 64 px. Solo pesos enteros.
+Solo pesos enteros. El letrero queda arriba y el botón rosa dice "Productos".
 
 ### Cantidades por libra y kilo
 ```
@@ -133,37 +133,39 @@ Queso · $7.000 la libra
 En kilo, los mismos atajos en kg. En gramos se convierte (libra = 500 g).
 
 ### Efectivo: primero se guarda, después el cambio
-Tocar **Cobrar en efectivo** guarda la venta. Luego:
+Tocar **Cobrar en efectivo** guarda la venta. Luego, sobre fondo cobrado:
 ```
-✔ Venta anotada  $4.900
-¿Con cuánto pagó?
-[$5.000] [$10.000] [$20.000] [$50.000] [Justo] [Otro]
-──
-Devuelve $5.100
-[5.000] (100)          ← billete y moneda dibujados
-[ LISTO ]
+¡Listo!                               ✔
+Cobraste en efectivo
+$7.300
+¿Con qué te pagó?                [ Borrar ]
+[2.000] [5.000] [10.000]        ← billetes: se suman
+[20.000] [50.000] [100.000]
+┌ Devuélvele              $2.700 ┐  ← amarillo
+└ [2.000] (500) (200)            ┘
+▔▔▔ [ Otra venta ] ▔▔▔
 ```
-Se puede tocar **Listo** sin decir con cuánto pagó. El cambio **no se guarda**. Si el valor es menor que la venta:
-"Faltan $X"; la venta ya quedó anotada.
+Se puede tocar **Otra venta** sin decir con cuánto pagó. El cambio **no se guarda**. Si lo recibido es menor: "Faltan $X";
+la venta ya quedó anotada.
 
 Desglose: el mayor primero entre 100.000, 50.000, 20.000, 10.000, 5.000, 2.000 (billetes) y 1.000, 500, 200, 100, 50
 (monedas). Una venta 100 % en efectivo ya llega redondeada a $50, **hacia abajo** (`SPRINT2-VENTAS.md` §2e). Si el
-cambio no es múltiplo de $50 (venta mixta, venta de menos de $50 o un valor raro en "Otro"), se muestra **hacia
-arriba** al siguiente múltiplo, a favor del cliente: con $1.399 en efectivo de una venta mixta y $2.000 recibidos,
-"Devuelve $650" (exacto serían $601).
+cambio no es múltiplo de $50 (venta mixta, venta de menos de $50), se muestra **hacia arriba** al siguiente múltiplo, a
+favor del cliente: con $1.399 en efectivo de una venta mixta y $2.000 recibidos, "Devuélvele $650" (exacto serían $601).
 
-Billetes y monedas son **formas propias** (rectángulo recortado y círculo) con el valor escrito; no imitan los reales.
+Billetes y monedas son **formas propias** (rectángulo y círculo) con el valor escrito; no imitan los reales. Colores
+fuertes del prototipo; contraste comprobado en `lib/billetes.test.ts`.
 
-| Valor | Relleno | Contraste con texto |
+| Valor | Relleno | Texto |
 |---|---|---|
-| 100.000 | `#B9E4B0` | 12,41 |
-| 50.000 | `#CDB8EC` | 9,79 |
-| 20.000 | `#F6C99A` | 11,53 |
-| 10.000 | `#F4A9A0` | 9,26 |
-| 5.000 | `#E3D5B8` | 12,15 |
-| 2.000 | `#BFD9F2` | 12,11 |
-| monedas 1.000 y 500 | `#EBCB7A` | 11,21 |
-| monedas 200, 100 y 50 | `#D7DCE3` | 12,79 |
+| 100.000 | `#125C31` | blanco |
+| 50.000 | `#6B3FA0` | blanco |
+| 20.000 | `#AD4A0B` | blanco |
+| 10.000 | `#B3261E` | blanco |
+| 5.000 | `#7A5230` | blanco |
+| 2.000 | `#2B5AA0` | blanco |
+| monedas 1.000 y 500 | `#E3C27A` | oscuro |
+| monedas 200, 100 y 50 | `#D5DAE0` | oscuro |
 
 El valor siempre va escrito: el color nunca es la única pista.
 
@@ -207,7 +209,7 @@ Fiado    $10.000     Doña Rosa ›
 ```
 Anulada: sello "ANULADA" y el motivo debajo, sin tapar las cifras.
 
-Estados vacío, carga y error: los de `SPRINT2-VENTAS.md` §2m, con la repisa vacía como fondo.
+Estados vacío, carga y error: los de `SPRINT2-VENTAS.md` §2m.
 
 ## 7. Dibujos de producto (40)
 

@@ -18,7 +18,7 @@ import { TX_OPTIONS } from "@/lib/fiados";
 import { HttpError } from "@/lib/http";
 import { MAX_AMOUNT, money, moneyToString } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
-import { contieneSql, patronContiene } from "@/lib/search";
+import { contieneSql, patronContiene, sinTildesSql } from "@/lib/search";
 import type { ProductCreateInput, ProductPatchInput, ProductUnitName } from "@/lib/validators/product";
 
 export const PRODUCTS_PAGE_SIZE = 30;
@@ -176,7 +176,8 @@ async function readProduct(db: Db, storeId: string, id: string): Promise<Product
   return toDTO(rows[0], true);
 }
 
-const sameName = (param: "$2") => `lower(x.name) = lower(${param}::text)`;
+// "Pina" y "Piña", "Cafe" y "Café" cuentan como el mismo nombre (lib/search.ts).
+const sameName = (param: "$2") => `${sinTildesSql("x.name")} = ${sinTildesSql(`${param}::text`)}`;
 
 // ---------- Crear ----------
 export interface ProductResult {

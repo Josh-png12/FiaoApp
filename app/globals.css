@@ -7,6 +7,24 @@
   --color-debt: #dc2626; /* rojo: me deben */
   --color-ink: #1c1917;
   --color-paper: #fafaf9;
+
+  /* "Los objetos de la tienda" (docs/DISENO-VISUAL.md §2) */
+  --color-pared: #8ed6cb;
+  --color-repisa: #0b5257;
+  --color-repisa-borde: #10767a;
+  --color-base: #c4231c;
+  --color-accion: #edff3a;
+  --color-transferencia: #ff9bc6;
+  --color-cobrado: #095c31;
+  --color-papel: #fcfdff;
+  --color-cuaderno: #1c2f7a;
+  --color-deuda: #9c150f;
+  --color-texto: #12182b;
+}
+
+@theme inline {
+  --font-letrero: var(--fuente-letrero), var(--fuente-tienda), system-ui, sans-serif;
+  --font-tienda: var(--fuente-tienda), system-ui, sans-serif;
 }
 
 html {
@@ -71,8 +89,43 @@ body {
   color: var(--color-debt);
 }
 
-/* Foco visible para teclado (accesibilidad) */
+/* Foco doble, visible sobre cualquier fondo: anillo claro por dentro y oscuro por fuera (DISENO-VISUAL §4) */
 :focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 3px solid #12182b;
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fcfdff;
+}
+
+/* Cartulina recortada. El recorte va en los fondos (::before y ::after), NUNCA en el elemento que recibe el foco.
+   --relleno: color · --corte: polygon() · --borde/--grosor: contorno opcional (amarillo y rosa sobre fondo claro). */
+.cartulina {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: transparent;
+}
+.cartulina::before,
+.cartulina::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  clip-path: var(--corte);
+}
+.cartulina::before {
+  inset: 0;
+  background: var(--borde, var(--relleno));
+}
+.cartulina::after {
+  inset: var(--grosor, 0px);
+  background: var(--relleno);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
