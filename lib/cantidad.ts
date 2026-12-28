@@ -11,6 +11,8 @@ const FRACCIONES: Record<string, string> = { "0.25": "¼", "0.5": "½", "0.75": 
 export const sePesa = (unit: ProductUnitName): unit is "LIBRA" | "KILO" => unit !== "UNIDAD";
 /** "la libra" / "el kilo". */
 export const porUnidad = (unit: ProductUnitName): string => (unit === "LIBRA" ? "la libra" : unit === "KILO" ? "el kilo" : "la unidad");
+/** El rótulo del precio al crear o editar un producto. */
+export const preguntaPrecio = (unit: ProductUnitName): string => `¿A cómo ${porUnidad(unit)}?`;
 
 /** Una cantidad que la venta acepta: mayor que 0, con máximo 3 decimales y dentro del tope. */
 export const cantidadValida = (n: unknown): n is number =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cantidadDesdeGramos, cantidadValida, leerCantidad, numeroTienda, textoCantidadDe } from "./cantidad";
+import { cantidadDesdeGramos, cantidadValida, leerCantidad, numeroTienda, textoCantidadDe, preguntaPrecio } from "./cantidad";
 
 describe("cantidades por peso", () => {
   it("la libra es de 500 g y el kilo de 1000 g", () => {
@@ -27,5 +27,13 @@ describe("cantidades por peso", () => {
       "2½ kilos",
       "12",
     ]);
+  });
+});
+
+describe("preguntaPrecio", () => {
+  it("dice la unidad en el rótulo", () => {
+    expect(preguntaPrecio("LIBRA")).toBe("¿A cómo la libra?");
+    expect(preguntaPrecio("KILO")).toBe("¿A cómo el kilo?");
+    expect(preguntaPrecio("UNIDAD")).toBe("¿A cómo la unidad?");
   });
 });

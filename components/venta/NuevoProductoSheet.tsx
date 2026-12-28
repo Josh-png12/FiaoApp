@@ -8,7 +8,8 @@ import { DibujoProducto } from "@/components/tienda/dibujos";
 import SinRespuesta from "@/components/SinRespuesta";
 import { useEnvio } from "@/components/useEnvio";
 import { goToLogin } from "@/lib/api-client";
-import { porUnidad } from "@/lib/cantidad";
+import { porUnidad, preguntaPrecio } from "@/lib/cantidad";
+import ElegirUnidad from "./ElegirUnidad";
 import type { ProductoVenta } from "@/lib/carrito";
 import { FORMAS, NOMBRES_FORMA, esForma } from "@/lib/formas";
 import { DIBUJO_KEYS, type DibujoKey } from "@/lib/icons";
@@ -34,12 +35,6 @@ const NOMBRES: Record<DibujoKey, string> = {
   cafe: "Café",
   jabon: "Jabón",
 };
-
-const UNIDADES: { id: ProductUnitName; nombre: string }[] = [
-  { id: "UNIDAD", nombre: "Por unidad" },
-  { id: "LIBRA", nombre: "Por libra" },
-  { id: "KILO", nombre: "Por kilo" },
-];
 
 const CAMPO = "w-full rounded-[4px] border-2 border-texto bg-white p-3 text-lg text-texto";
 
@@ -127,9 +122,13 @@ export default function NuevoProductoSheet({ clave, onCreado, onCerrar }: { clav
           <span className="mb-1 block font-bold">¿Cómo se llama?</span>
           <input className={CAMPO} value={nombre} maxLength={80} autoComplete="off" onChange={(e) => setNombre(e.target.value)} />
         </label>
-        <label className="block">
-          <span className="mb-1 block font-bold">{unidad === "UNIDAD" ? "¿A cómo lo vendes?" : `¿A cómo vendes ${porUnidad(unidad)}?`}</span>
+        {/* La unidad va junto al precio: un precio por libra anotado por unidad daña todas las cuentas. */}
+        <div>
+          <label htmlFor="precio-nuevo" className="mb-1 block font-bold">
+            {preguntaPrecio(unidad)}
+          </label>
           <input
+            id="precio-nuevo"
             className={`${CAMPO} text-2xl font-extrabold`}
             inputMode="numeric"
             placeholder="$0"
@@ -137,7 +136,14 @@ export default function NuevoProductoSheet({ clave, onCreado, onCerrar }: { clav
             value={precio ? formatCOP(precio) : ""}
             onChange={(e) => setPrecio(soloDigitos(e.target.value, 8))}
           />
-        </label>
+          <ElegirUnidad
+            unidad={unidad}
+            onUnidad={(u) => {
+              setUnidad(u);
+              setCuantos("");
+            }}
+          />
+        </div>
 
         <button
           type="button"
@@ -151,25 +157,6 @@ export default function NuevoProductoSheet({ clave, onCreado, onCerrar }: { clav
 
         {mas && (
           <>
-            <div role="group" aria-label="Cómo lo vendes" className="grid grid-cols-3 gap-2">
-              {UNIDADES.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  aria-pressed={unidad === u.id}
-                  onClick={() => {
-                    setUnidad(u.id);
-                    setCuantos("");
-                  }}
-                  className={`min-h-12 min-w-0 rounded-[4px] border-2 border-texto bg-white px-1 text-base ${
-                    unidad === u.id ? "outline-4 outline-texto outline-solid" : ""
-                  }`}
-                >
-                  {unidad === u.id && "✓ "}
-                  {u.nombre}
-                </button>
-              ))}
-            </div>
             <fieldset>
               <legend className="mb-1 font-bold">Su dibujo</legend>
               <div className="grid grid-cols-4 gap-2">
