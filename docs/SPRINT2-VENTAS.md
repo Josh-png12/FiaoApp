@@ -820,3 +820,20 @@ La misma regla que en las ventas (`lib/envio.ts`, que usa `desenlace`):
 - Rechazo claro (4xx): se corrige y el siguiente intento lleva otro `clientId`.
 - En abonos y fiados, al confirmar se muestra el monto y el saldo que devolvió el servidor.
 - Un precio puesto a mano de **más del doble** del normal pide confirmación.
+
+### Historial, anulación y Mis productos (hecho en 4a)
+
+- `/ventas` pide la lista al abrir (así la venta nueva aparece también al volver atrás). El filtro queda en la dirección.
+  Desde 768 px el detalle se abre al lado; en el celular, en `/ventas/[id]`.
+- **Nuevo, de solo lectura y solo dueño**: `GET /api/ventas/[id]/anular` → `{ vuelven: [{ name, unit, quantity }] }`, las
+  líneas de productos con inventario desde antes de la venta. Con eso la hoja dice qué vuelve al estante.
+- El estante se escribe "Vuelven al estante: 4 × Huevo" (no se ponen en plural nombres escritos por el tendero).
+- "Ver la venta" en la ficha solo sale al dueño.
+- `/productos` redirige a quien no sea dueño. Editar envía solo lo que cambió (`lib/producto-cambios.ts`).
+
+### Base de datos dormida (hecho en 4a)
+
+- `lib/conexion.ts`: cada LECTURA que lo necesita se envuelve en `leer()`: 2 reintentos (0,5 s y 1,5 s) solo ante errores
+  de conexión y sin empezar otro pasados 12 s. Las escrituras no se reintentan en el servidor.
+- La API responde **503** `{ error, code: "DB_UNAVAILABLE" }`; las pantallas lo tratan como "sin respuesta". La sesión no
+  se cierra. `app/error.tsx` y `app/global-error.tsx`: "Estamos abriendo la tienda".
