@@ -10,6 +10,7 @@ export function cuanto(unit: ProductUnitName, n: number): string {
 export function textoExistencias(stock: string | null, unit: ProductUnitName): string {
   if (stock === null) return "Sin inventario";
   const n = Number(stock);
+  if (n === 0 && sePesa(unit)) return unit === "LIBRA" ? "Quedan 0 libras" : "Quedan 0 kilos";
   return n < 0 ? `Vendiste ${cuanto(unit, -n)} de más` : `Quedan ${cuanto(unit, n)}`;
 }
 
