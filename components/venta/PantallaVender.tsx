@@ -400,6 +400,9 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
                   <button type="button" onClick={() => setCreando(true)} className="min-h-12 rounded-md border-2 border-dashed border-texto px-6">
                     + Nuevo producto
                   </button>
+                  <Link href="/productos" className="mx-auto mt-3 flex min-h-12 w-fit items-center px-4 underline underline-offset-4">
+                    Mis productos
+                  </Link>
                 </div>
               )}
             </>

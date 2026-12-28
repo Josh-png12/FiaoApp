@@ -9,7 +9,7 @@ import { desenlace, type Desenlace } from "@/lib/cobro";
 /** Pasado este tiempo, no se sabe si quedó guardado. */
 export const ESPERA_MS = 20_000;
 
-export type TipoEnvio = "abono" | "fiado" | "cliente" | "producto";
+export type TipoEnvio = "abono" | "fiado" | "cliente" | "producto" | "existencias";
 export const claveDeEnvio = (storeId: string, userId: string, tipo: TipoEnvio, clienteId = "") =>
   `fiaoapp:envio:${storeId}:${userId}:${tipo}:${clienteId}`;
 

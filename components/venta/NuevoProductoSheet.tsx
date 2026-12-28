@@ -4,15 +4,13 @@
 import { useState } from "react";
 import BottomSheet from "@/components/BottomSheet";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
-import { DibujoProducto } from "@/components/tienda/dibujos";
 import SinRespuesta from "@/components/SinRespuesta";
 import { useEnvio } from "@/components/useEnvio";
 import { goToLogin } from "@/lib/api-client";
 import { porUnidad, preguntaPrecio } from "@/lib/cantidad";
+import ElegirDibujo from "./ElegirDibujo";
 import ElegirUnidad from "./ElegirUnidad";
 import type { ProductoVenta } from "@/lib/carrito";
-import { FORMAS, NOMBRES_FORMA, esForma } from "@/lib/formas";
-import { DIBUJO_KEYS, type DibujoKey } from "@/lib/icons";
 import { formatCOP } from "@/lib/money";
 import { uuidv4 } from "@/lib/uuid";
 import { productCreateSchema, type ProductUnitName } from "@/lib/validators/product";
@@ -23,18 +21,6 @@ interface Creado {
 }
 
 const soloDigitos = (v: string, max: number) => v.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, max);
-
-const NOMBRES: Record<DibujoKey, string> = {
-  huevo: "Huevo",
-  gaseosa: "Gaseosa",
-  pan: "Pan",
-  arroz: "Arroz",
-  leche: "Leche",
-  paquete: "Mecato",
-  panela: "Panela",
-  cafe: "Café",
-  jabon: "Jabón",
-};
 
 const CAMPO = "w-full rounded-[4px] border-2 border-texto bg-white p-3 text-lg text-texto";
 
@@ -157,27 +143,7 @@ export default function NuevoProductoSheet({ clave, onCreado, onCerrar }: { clav
 
         {mas && (
           <>
-            <fieldset>
-              <legend className="mb-1 font-bold">Su dibujo</legend>
-              <div className="grid grid-cols-4 gap-2">
-                {[null, ...DIBUJO_KEYS, ...FORMAS].map((clave) => (
-                  <button
-                    key={clave ?? "solo"}
-                    type="button"
-                    aria-pressed={dibujo === clave}
-                    onClick={() => setDibujo(clave)}
-                    className={`flex min-h-[84px] min-w-0 flex-col items-center justify-center rounded-[4px] border-2 bg-pared ${
-                      dibujo === clave ? "border-texto outline-4 outline-texto outline-solid" : "border-transparent"
-                    }`}
-                  >
-                    <DibujoProducto iconKey={clave} nombre={nombre} size={52} sinEtiqueta />
-                    <span className="max-w-full text-[13px] leading-tight break-words">
-                      {clave === null ? "Por el nombre" : esForma(clave) ? NOMBRES_FORMA[clave] : NOMBRES[clave]}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            <ElegirDibujo dibujo={dibujo} nombre={nombre} onDibujo={setDibujo} />
             <label className="block">
               <span className="mb-1 block font-bold">
                 {unidad === "UNIDAD" ? "¿Cuántos tienes?" : unidad === "LIBRA" ? "¿Cuántas libras tienes?" : "¿Cuántos kilos tienes?"}
