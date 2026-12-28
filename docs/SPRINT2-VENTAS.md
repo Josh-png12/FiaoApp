@@ -809,3 +809,14 @@ Ninguna: P1–P4 quedaron respondidas (ver "Decisiones aprobadas").
 
 La hoja de "Abonó" pregunta Efectivo (ya elegido; no suma toques) o Transferencia y por dónde. Se envía como `method`
 a `POST /api/abonos`, que ya lo aceptaba.
+
+### Envíos sin respuesta (abono, fiado, cliente y producto)
+
+La misma regla que en las ventas (`lib/envio.ts`, que usa `desenlace`):
+
+- Sin respuesta, 408 o 5xx (20 s de límite): los datos se bloquean, "No sabemos si quedó guardado" y solo Reintentar,
+  con el mismo `clientId` y los mismos datos. Se guarda en `localStorage` por tienda, usuario, tipo y cliente, así que
+  sobrevive a cerrar la hoja, recargar y cerrar la app. La ficha lo avisa aunque el botón esté desactivado.
+- Rechazo claro (4xx): se corrige y el siguiente intento lleva otro `clientId`.
+- En abonos y fiados, al confirmar se muestra el monto y el saldo que devolvió el servidor.
+- Un precio puesto a mano de **más del doble** del normal pide confirmación.

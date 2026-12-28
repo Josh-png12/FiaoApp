@@ -61,6 +61,9 @@ export function lineas(productos: ProductoVenta[], carrito: Carrito, precios: Pr
     });
 }
 
+/** Un precio de más del doble suele ser un cero de más: pide confirmar. */
+export const subeMucho = (antes: Decimal, despues: Decimal): boolean => despues.gt(antes.times(2));
+
 /** Rebajar más del 30 % pide confirmar. */
 export const bajaMucho = (antes: Decimal, despues: Decimal): boolean => despues.lt(antes.times("0.7"));
 

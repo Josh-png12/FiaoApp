@@ -24,6 +24,8 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
       <h1 className="mb-4 text-3xl font-black">{customer.name}</h1>
       <FichaClient
         customer={customer}
+        storeId={session.store.id}
+        userId={session.user.id}
         initialItems={page.items}
         initialCursor={page.nextCursor}
         isOwner={session.user.role === "OWNER"}

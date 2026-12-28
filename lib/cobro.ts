@@ -95,11 +95,16 @@ export const sugerenciasAbono = (total: Decimal): number[] => ABONOS_SUGERIDOS.f
  */
 export type Desenlace = "guardada" | "rechazada" | "desconocida" | "sesion";
 
-export function desenlace(r: ApiResult<{ sale?: unknown } | null>, esReintento: boolean): Desenlace {
-  if (r.ok) return r.data?.sale ? "guardada" : "desconocida";
+export function desenlace<T>(
+  r: ApiResult<T>,
+  esReintento: boolean,
+  /** ¿La respuesta trae lo que se guardó? Por defecto, una venta. */
+  guardada: (data: T) => boolean = (data) => !!(data as { sale?: unknown } | null)?.sale
+): Desenlace {
+  if (r.ok) return guardada(r.data) ? "guardada" : "desconocida";
   if (r.status === 401) return "sesion";
   if (r.status === 0 || r.status === 408 || r.status >= 500) return "desconocida";
-  // En un reintento solo valen los rechazos que da la venta misma, que antes miró si el clientId ya existía.
+  // En un reintento solo valen los rechazos propios de la operación, que antes miró si el clientId ya existía.
   if (esReintento && ![400, 409, 422].includes(r.status)) return "desconocida";
   return "rechazada";
 }

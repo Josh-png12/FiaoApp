@@ -1,44 +1,66 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import BottomSheet from "@/components/BottomSheet";
 import AmountInput from "@/components/AmountInput";
+import SinRespuesta from "@/components/SinRespuesta";
+import { useEnvio } from "@/components/useEnvio";
 import ElegirCanal from "@/components/venta/ElegirCanal";
-import { apiSend, goToLogin } from "@/lib/api-client";
+import { goToLogin } from "@/lib/api-client";
 import { metodoAbono, nombreCanal, type Medio } from "@/lib/cobro";
+import { claveDeEnvio } from "@/lib/envio";
 import { SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
 import { uuidv4 } from "@/lib/uuid";
 import { validateAmountString } from "@/lib/validators/amount";
+import type { TransferMethod } from "@/lib/venta-calculo";
 
 interface Props {
   kind: "FIADO" | "ABONO";
   customer: { id: string; name: string; balance: string };
+  storeId: string;
+  userId: string;
   onClose: () => void;
 }
 
+/** Lo que se envía a /api/fiados o /api/abonos. */
+export interface CuerpoMovimiento {
+  clientId: string;
+  customerId: string;
+  amount: string;
+  note?: string;
+  method?: "CASH" | TransferMethod;
+}
+
+interface Respuesta {
+  movement: { amount: string };
+  balance: string;
+}
+const trae = (d: Respuesta) => !!d?.movement;
+
+/** "Abono de $5.000 por Nequi" / "Fiado de $5.000". */
+export const resumenMovimiento = (kind: Props["kind"], c: CuerpoMovimiento) =>
+  `${kind === "FIADO" ? "Fiado" : "Abono"} de ${formatCOP(c.amount)}${c.method && c.method !== "CASH" ? ` por ${nombreCanal(c.method)}` : ""}`;
+
 /**
  * Hoja de "Le fío" y "Abonó". Fiado y abono en 3 toques desde la ficha: abrir la hoja, tocar un atajo de monto y
- * "Guardar" (el resumen se ve ya mismo, sin pasos extra). Si el monto es grande pide UNA confirmación más.
- * El clientId se genera UNA vez por formulario y se reutiliza en los reintentos (el servidor no duplica).
+ * "Guardar". Si el monto es grande pide UNA confirmación más. Si no llega respuesta, los datos se bloquean y solo se
+ * puede reintentar (lib/envio.ts). Al confirmar se muestra lo que dice el servidor.
  */
-export default function MovementSheet({ kind, customer, onClose }: Props) {
+export default function MovementSheet({ kind, customer, storeId, userId, onClose }: Props) {
   const router = useRouter();
   const isFiado = kind === "FIADO";
-  const clientId = useRef(uuidv4());
   const [digits, setDigits] = useState("");
   const [note, setNote] = useState("");
   const [medio, setMedio] = useState<Medio>("efectivo");
   const [confirmBig, setConfirmBig] = useState(false);
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [sessionEnded, setSessionEnded] = useState(false);
-
-  useEffect(() => {
-    if (!sessionEnded) return;
-    const t = setTimeout(goToLogin, 1800);
-    return () => clearTimeout(t);
-  }, [sessionEnded]);
+  const [guardado, setGuardado] = useState<Respuesta | null>(null);
+  const { pendiente, enviando, sinSesion, enviar } = useEnvio<CuerpoMovimiento, Respuesta>(
+    claveDeEnvio(storeId, userId, isFiado ? "fiado" : "abono", customer.id),
+    isFiado ? "/api/fiados" : "/api/abonos",
+    trae
+  );
 
   const balance = money(customer.balance);
   const check = digits ? validateAmountString(digits) : null;
@@ -59,39 +81,81 @@ export default function MovementSheet({ kind, customer, onClose }: Props) {
     : "";
 
   const faltaCanal = !isFiado && metodo === null;
-  const canSave = !!amount && !fieldError && !sending && !faltaCanal;
+  const canSave = !!amount && !fieldError && !enviando && !faltaCanal;
 
-  async function save() {
+  async function mandar(cuerpo: CuerpoMovimiento, reintento: boolean) {
+    setError("");
+    const { que, cuerpo: enviado, r } = await enviar(cuerpo, reintento);
+    if (que === "guardada" && r?.ok) {
+      setGuardado(r.data);
+      router.refresh();
+    } else if (que === "rechazada" && r && !r.ok) {
+      // No quedó: vuelve el formulario con lo que se había escrito, para corregirlo.
+      setDigits(enviado.amount);
+      setNote(enviado.note ?? "");
+      setMedio(!enviado.method || enviado.method === "CASH" ? "efectivo" : enviado.method);
+      setConfirmBig(false);
+      setError(r.message);
+      router.refresh();
+    } else if (que === "sesion" && !reintento) {
+      setError("Tu sesión terminó. Entra de nuevo");
+      setTimeout(goToLogin, 1800);
+    }
+  }
+
+  function save() {
     if (!canSave || !amount) return;
     if (isBig && !confirmBig) {
       setConfirmBig(true);
       return;
     }
-    setSending(true);
-    setError("");
-    const r = await apiSend(isFiado ? "/api/fiados" : "/api/abonos", "POST", {
-      customerId: customer.id,
-      amount: amount.toFixed(0),
-      note: note.trim() || undefined,
-      ...(isFiado ? {} : { method: metodo }),
-      clientId: clientId.current,
-    });
-    if (r.ok) {
-      router.refresh();
-      onClose();
-      return;
-    }
-    setSending(false);
-    setConfirmBig(false);
-    setError(r.message);
-    if (r.sessionEnded) setSessionEnded(true);
+    void mandar(
+      {
+        clientId: uuidv4(),
+        customerId: customer.id,
+        amount: amount.toFixed(0),
+        note: note.trim() || undefined,
+        ...(isFiado || !metodo ? {} : { method: metodo }),
+      },
+      false
+    );
+  }
+
+  const title = isFiado ? `Le fío a ${nombre}` : `${nombre} abonó`;
+
+  if (guardado) {
+    return (
+      <BottomSheet title={title} onClose={onClose}>
+        <div role="status" className="rounded-2xl bg-stone-100 p-4 text-center">
+          <p className="text-lg font-bold">Quedó guardado</p>
+          <p className="text-4xl font-black">{formatCOP(guardado.movement.amount)}</p>
+          <p className="mt-1 text-lg">
+            {nombre} {money(guardado.balance).gt(0) ? `te debe ${formatCOP(guardado.balance)}` : "quedó al día"}
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary mt-5" onClick={onClose}>
+          Listo
+        </button>
+      </BottomSheet>
+    );
+  }
+
+  if (pendiente) {
+    return (
+      <BottomSheet title={title} onClose={onClose} locked={enviando}>
+        <SinRespuesta
+          que={resumenMovimiento(kind, pendiente)}
+          enviando={enviando}
+          sinSesion={sinSesion}
+          onReintentar={() => void mandar(pendiente, true)}
+        />
+      </BottomSheet>
+    );
   }
 
   return (
-    <BottomSheet title={isFiado ? `Le fío a ${nombre}` : `${nombre} abonó`} onClose={onClose} locked={sending}>
-      <p className="mb-4 text-stone-600">
-        {balance.gt(0) ? `Hoy te debe ${formatCOP(balance)}` : "Hoy no te debe nada"}
-      </p>
+    <BottomSheet title={title} onClose={onClose}>
+      <p className="mb-4 text-stone-600">{balance.gt(0) ? `Hoy te debe ${formatCOP(balance)}` : "Hoy no te debe nada"}</p>
 
       <AmountInput
         id={`monto-${kind}`}
@@ -153,9 +217,9 @@ export default function MovementSheet({ kind, customer, onClose }: Props) {
 
       <div className="mt-5 flex flex-col gap-3">
         <button type="button" className="btn btn-primary" disabled={!canSave} onClick={save}>
-          {sending ? "Guardando..." : confirmBig ? "Sí, estoy seguro" : "Guardar"}
+          {confirmBig ? "Sí, estoy seguro" : "Guardar"}
         </button>
-        <button type="button" className="btn btn-secondary" onClick={onClose} disabled={sending}>
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
           Cancelar
         </button>
       </div>

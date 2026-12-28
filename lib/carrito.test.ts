@@ -12,6 +12,7 @@ import {
   quitar,
   reconciliar,
   repisas,
+  subeMucho,
   valorDeLineas,
   type ProductoVenta,
 } from "./carrito";
@@ -110,6 +111,9 @@ describe("precio cambiado y descuento", () => {
   it("la línea se cobra al precio puesto, y el del producto no cambia", () => {
     const [l] = lineas(todos, { h: 3 }, { h: 600 });
     expect([l.precio.toFixed(), l.subtotal.toFixed(), l.producto.salePrice]).toEqual(["600", "1800", "700.00"]);
+  });
+  it("pide confirmar si el precio puesto es MÁS del doble", () => {
+    expect([2000, 2001, 1000, 500].map((n) => subeMucho(new Decimal(1000), new Decimal(n)))).toEqual([false, true, false, false]);
   });
   it("pide confirmar solo si baja MÁS del 30 %", () => {
     const antes = new Decimal(1000);

@@ -16,6 +16,7 @@ import {
   agregar,
   avisosDeStock,
   bajaMucho,
+  subeMucho,
   cobroEnEfectivo,
   filtrar,
   fijar,
@@ -30,6 +31,7 @@ import {
 import { porUnidad, sePesa } from "@/lib/cantidad";
 import { apiSend, goToLogin } from "@/lib/api-client";
 import { aplicarPrecios, comoSePaga, cuerpoVenta, desenlace, totalDelCuerpo, type CuerpoVenta, type Pago } from "@/lib/cobro";
+import { ESPERA_MS, claveDeEnvio } from "@/lib/envio";
 import { MAX_AMOUNT, SOFT_CONFIRM_AMOUNT, formatCOP, money } from "@/lib/money";
 import { pulsar, type Tecla } from "@/lib/teclado";
 import { uuidv4 } from "@/lib/uuid";
@@ -44,9 +46,6 @@ import MontoSheet from "./MontoSheet";
 import NuevoProductoSheet from "./NuevoProductoSheet";
 import PesoSheet from "./PesoSheet";
 import { useColumnas } from "./useColumnas";
-
-/** Sin respuesta en este tiempo, no se sabe si quedó guardada. */
-const ESPERA_MS = 20_000;
 
 /** El total. En celular se puede tocar para ver la cuenta. */
 function Son({ total, verCuenta }: { total: Decimal; verCuenta?: boolean }) {
@@ -273,6 +272,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
     return (
       <>
         <Fiar
+          claveCliente={claveDeEnvio(storeId, userId, "cliente")}
           valor={valor.toFixed(0)}
           onVolver={() => setVista("venta")}
           onFiar={(c, pagaAhora, canal) => cobrar({ tipo: "fiado", customerId: c.id, pagaAhora, canal }, c.name)}
@@ -533,7 +533,9 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
             texto: n > 0 ? "" : "Escribe el precio",
             pregunta: bajaMucho(money(conPrecio.producto.salePrice), money(n))
               ? `Baja más del 30 %: de ${formatCOP(conPrecio.producto.salePrice)} a ${formatCOP(n)}. ¿Seguro?`
-              : undefined,
+              : subeMucho(money(conPrecio.producto.salePrice), money(n))
+                ? `Es más del doble: de ${formatCOP(conPrecio.producto.salePrice)} a ${formatCOP(n)}. ¿Seguro?`
+                : undefined,
           })}
           onListo={(n) => ponerPrecio(conPrecio.producto, n)}
           onCerrar={() => setConPrecio(null)}
@@ -580,6 +582,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
         ))}
       {creando && (
         <NuevoProductoSheet
+          clave={claveDeEnvio(storeId, userId, "producto")}
           onCerrar={() => setCreando(false)}
           onCreado={({ product, warnings }) => {
             setCreando(false);

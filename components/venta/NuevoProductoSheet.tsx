@@ -1,11 +1,13 @@
 "use client";
 
 // Crear un producto sin salir de la venta: por unidad (lo normal), libra o kilo. Solo el dueño llega aquí (la API lo verifica).
-import { useRef, useState } from "react";
+import { useState } from "react";
 import BottomSheet from "@/components/BottomSheet";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
 import { DibujoProducto } from "@/components/tienda/dibujos";
-import { apiSend, goToLogin } from "@/lib/api-client";
+import SinRespuesta from "@/components/SinRespuesta";
+import { useEnvio } from "@/components/useEnvio";
+import { goToLogin } from "@/lib/api-client";
 import { porUnidad } from "@/lib/cantidad";
 import type { ProductoVenta } from "@/lib/carrito";
 import { FORMAS, NOMBRES_FORMA, esForma } from "@/lib/formas";
@@ -41,9 +43,20 @@ const UNIDADES: { id: ProductUnitName; nombre: string }[] = [
 
 const CAMPO = "w-full rounded-[4px] border-2 border-texto bg-white p-3 text-lg text-texto";
 
-export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (r: Creado) => void; onCerrar: () => void }) {
-  // El mismo identificador en los reintentos: si el primer envío sí llegó, no se duplica.
-  const clientId = useRef(uuidv4());
+interface CuerpoProducto {
+  clientId: string;
+  name: string;
+  salePrice: string;
+  unit: ProductUnitName;
+  iconKey: string | null;
+  unitCost?: string;
+  initialStock?: string;
+}
+const trae = (d: Creado) => !!d?.product;
+
+export default function NuevoProductoSheet({ clave, onCreado, onCerrar }: { clave: string; onCreado: (r: Creado) => void; onCerrar: () => void }) {
+  // Sin respuesta, los datos se bloquean y solo se reintenta lo mismo (lib/envio.ts).
+  const { pendiente, enviando, sinSesion, enviar } = useEnvio<CuerpoProducto, Creado>(clave, "/api/productos", trae);
   const [nombre, setNombre] = useState("");
   const [precio, setPrecio] = useState("");
   const [dibujo, setDibujo] = useState<string | null>(null);
@@ -52,13 +65,30 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
   const [costo, setCosto] = useState("");
   const [error, setError] = useState("");
   const [mas, setMas] = useState(false);
-  const [enviando, setEnviando] = useState(false);
 
-  async function guardar(e: React.FormEvent) {
+  async function mandar(cuerpo: CuerpoProducto, reintento: boolean) {
+    setError("");
+    const { que, cuerpo: enviado, r } = await enviar(cuerpo, reintento);
+    if (que === "guardada" && r?.ok) {
+      const { id, name, salePrice, unit, iconKey, stock } = r.data.product;
+      onCreado({ product: { id, name, salePrice, unit, iconKey, stock }, warnings: r.data.warnings ?? [] });
+    } else if (que === "rechazada" && r && !r.ok) {
+      setNombre(enviado.name);
+      setPrecio(enviado.salePrice);
+      setUnidad(enviado.unit);
+      setDibujo(enviado.iconKey);
+      setCosto(enviado.unitCost ?? "");
+      setCuantos(enviado.initialStock ?? "");
+      setError(r.message);
+    } else if (que === "sesion" && !reintento) {
+      goToLogin();
+    }
+  }
+
+  function guardar(e: React.FormEvent) {
     e.preventDefault();
-    if (enviando) return;
-    const cuerpo = {
-      clientId: clientId.current,
+    const cuerpo: CuerpoProducto = {
+      clientId: uuidv4(),
       name: nombre,
       salePrice: precio,
       unit: unidad,
@@ -73,17 +103,21 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
       if (!["name", "salePrice"].includes(String(problema.path[0]))) setMas(true);
       return;
     }
-    setError("");
-    setEnviando(true);
-    const r = await apiSend<Creado>("/api/productos", "POST", cuerpo);
-    if (r.ok && r.data?.product) {
-      const { id, name, salePrice, unit, iconKey, stock } = r.data.product;
-      onCreado({ product: { id, name, salePrice, unit, iconKey, stock }, warnings: r.data.warnings ?? [] });
-      return;
-    }
-    setEnviando(false);
-    if (!r.ok && r.sessionEnded) goToLogin();
-    else setError(r.ok ? "Algo salió mal. Intenta de nuevo." : r.message);
+    void mandar(cuerpo, false);
+  }
+
+  if (pendiente) {
+    return (
+      <BottomSheet tienda title="Nuevo producto" onClose={onCerrar} locked={enviando}>
+        <SinRespuesta
+          tienda
+          que={`${pendiente.name} a ${formatCOP(pendiente.salePrice)}`}
+          enviando={enviando}
+          sinSesion={sinSesion}
+          onReintentar={() => void mandar(pendiente, true)}
+        />
+      </BottomSheet>
+    );
   }
 
   return (
@@ -187,7 +221,7 @@ export default function NuevoProductoSheet({ onCreado, onCerrar }: { onCreado: (
           {error}
         </p>
         <BotonCartulina type="submit" contorno disabled={enviando} className="min-h-16 w-full font-letrero text-2xl font-normal">
-          {enviando ? "Guardando..." : "Guardar producto"}
+          Guardar producto
         </BotonCartulina>
       </form>
     </BottomSheet>

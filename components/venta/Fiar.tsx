@@ -3,9 +3,12 @@
 // Fiar: se elige (o se crea) el cliente sin perder la venta, se dice si paga algo ahora y se anota.
 import Decimal from "decimal.js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CuerpoCliente } from "@/components/NuevoClienteForm";
+import SinRespuesta from "@/components/SinRespuesta";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
 import Calculadora from "@/components/tienda/Calculadora";
 import Zocalo from "@/components/tienda/Zocalo";
+import { useEnvio } from "@/components/useEnvio";
 import { apiSend, goToLogin } from "@/lib/api-client";
 import { sugerenciasAbono } from "@/lib/cobro";
 import { MAX_AMOUNT, formatCOP } from "@/lib/money";
@@ -28,13 +31,15 @@ export interface Cliente {
 
 interface Props {
   valor: string;
+  /** Para guardar el cliente nuevo que quede sin respuesta. */
+  claveCliente: string;
   onVolver: () => void;
   onFiar: (cliente: Cliente, pagaAhora: number, canal: TransferMethod | null) => void;
 }
 
 const CAMPO = "w-full rounded-[4px] border-2 border-texto bg-white p-3 text-lg text-texto";
 
-export default function Fiar({ valor, onVolver, onFiar }: Props) {
+export default function Fiar({ valor, claveCliente, onVolver, onFiar }: Props) {
   const total = new Decimal(valor);
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
   const [falla, setFalla] = useState("");
@@ -73,6 +78,7 @@ export default function Fiar({ valor, onVolver, onFiar }: Props) {
   if (creando) {
     return (
       <ClienteNuevo
+        clave={claveCliente}
         conocidos={clientes ?? []}
         nombreInicial={busqueda.trim()}
         onVolver={() => setCreando(false)}
@@ -259,41 +265,47 @@ export default function Fiar({ valor, onVolver, onFiar }: Props) {
   );
 }
 
-/** El mismo clientId en los reintentos: la API devuelve el que ya creó, sin duplicar. */
+const traeCliente = (d: { customer?: Cliente }) => !!d?.customer;
+
+/** Si no llega respuesta, los datos se bloquean y solo se reintenta lo mismo (lib/envio.ts). */
 function ClienteNuevo({
+  clave,
   conocidos,
   nombreInicial,
   onElegir,
   onVolver,
 }: {
+  clave: string;
   conocidos: Cliente[];
   nombreInicial: string;
   onElegir: (c: Cliente) => void;
   onVolver: () => void;
 }) {
-  const clientId = useRef(uuidv4());
-  const enCurso = useRef(false);
   const [nombre, setNombre] = useState(nombreInicial);
   const [celular, setCelular] = useState("");
   const [error, setError] = useState("");
-  const [enviando, setEnviando] = useState(false);
+  const { pendiente, enviando, sinSesion, enviar } = useEnvio<CuerpoCliente, { customer: Cliente }>(clave, "/api/clientes", traeCliente);
   const parecidos = plegar(nombre.trim()).length >= 3 ? conocidos.filter((c) => plegar(c.name).includes(plegar(nombre.trim()))).slice(0, 3) : [];
 
-  async function guardar(e: React.FormEvent) {
+  async function mandar(cuerpo: CuerpoCliente, reintento: boolean) {
+    setError("");
+    const { que, cuerpo: enviado, r } = await enviar(cuerpo, reintento);
+    if (que === "guardada" && r?.ok) return onElegir(r.data.customer);
+    if (que === "rechazada" && r && !r.ok) {
+      setNombre(enviado.name);
+      setCelular(enviado.phone ?? "");
+      setError(r.message);
+    } else if (que === "sesion" && !reintento) {
+      goToLogin();
+    }
+  }
+
+  function guardar(e: React.FormEvent) {
     e.preventDefault();
-    if (enCurso.current) return;
-    const cuerpo = { clientId: clientId.current, name: nombre, phone: celular.trim() || undefined };
+    const cuerpo = { clientId: uuidv4(), name: nombre, phone: celular.trim() || undefined };
     const revision = customerCreateSchema.safeParse(cuerpo);
     if (!revision.success) return setError(revision.error.issues[0].message);
-    enCurso.current = true;
-    setError("");
-    setEnviando(true);
-    const r = await apiSend<{ customer: Cliente }>("/api/clientes", "POST", cuerpo, 20_000);
-    enCurso.current = false;
-    setEnviando(false);
-    if (r.ok && r.data?.customer) return onElegir(r.data.customer);
-    if (!r.ok && r.sessionEnded) return goToLogin();
-    setError(r.ok ? "Algo salió mal. Intenta de nuevo." : r.message);
+    void mandar(cuerpo, false);
   }
 
   return (
@@ -305,32 +317,42 @@ function ClienteNuevo({
             Volver
           </BotonCartulina>
         </div>
-        <form onSubmit={guardar} noValidate className="flex flex-col gap-4">
-          <label className="block">
-            <span className="mb-1 block">¿Cómo se llama?</span>
-            <input autoFocus className={CAMPO} value={nombre} maxLength={80} autoComplete="off" onChange={(e) => setNombre(e.target.value)} />
-          </label>
-          {parecidos.length > 0 && (
-            <div>
-              <p className="mb-1">Ya está en tu cuaderno:</p>
-              {parecidos.map((c) => (
-                <button key={c.id} type="button" onClick={() => onElegir(c)} className="mb-1.5 min-h-12 w-full cursor-pointer rounded-[4px] border-2 border-texto bg-white px-3 text-left">
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <label className="block">
-            <span className="mb-1 block">Celular (si quieres)</span>
-            <input className={CAMPO} type="tel" inputMode="numeric" value={celular} maxLength={20} autoComplete="off" onChange={(e) => setCelular(e.target.value)} />
-          </label>
-          <p role="alert" className={error ? "text-deuda" : "sr-only"}>
-            {error}
-          </p>
-          <BotonCartulina type="submit" contorno disabled={enviando} className="min-h-16 w-full font-letrero text-2xl font-normal">
-            {enviando ? "Guardando..." : "Anotar cliente"}
-          </BotonCartulina>
-        </form>
+        {pendiente ? (
+          <SinRespuesta
+            tienda
+            que={`Cliente nuevo: ${pendiente.name}`}
+            enviando={enviando}
+            sinSesion={sinSesion}
+            onReintentar={() => void mandar(pendiente, true)}
+          />
+        ) : (
+          <form onSubmit={guardar} noValidate className="flex flex-col gap-4">
+            <label className="block">
+              <span className="mb-1 block">¿Cómo se llama?</span>
+              <input autoFocus className={CAMPO} value={nombre} maxLength={80} autoComplete="off" onChange={(e) => setNombre(e.target.value)} />
+            </label>
+            {parecidos.length > 0 && (
+              <div>
+                <p className="mb-1">Ya está en tu cuaderno:</p>
+                {parecidos.map((c) => (
+                  <button key={c.id} type="button" onClick={() => onElegir(c)} className="mb-1.5 min-h-12 w-full cursor-pointer rounded-[4px] border-2 border-texto bg-white px-3 text-left">
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <label className="block">
+              <span className="mb-1 block">Celular (si quieres)</span>
+              <input className={CAMPO} type="tel" inputMode="numeric" value={celular} maxLength={20} autoComplete="off" onChange={(e) => setCelular(e.target.value)} />
+            </label>
+            <p role="alert" className={error ? "text-deuda" : "sr-only"}>
+              {error}
+            </p>
+            <BotonCartulina type="submit" contorno disabled={enviando} className="min-h-16 w-full font-letrero text-2xl font-normal">
+              Anotar cliente
+            </BotonCartulina>
+          </form>
+        )}
       </Cuaderno>
     </div>
   );

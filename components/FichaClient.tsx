@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BottomSheet from "@/components/BottomSheet";
 import EditCustomerSheet from "@/components/EditCustomerSheet";
-import MovementSheet from "@/components/MovementSheet";
+import MovementSheet, { resumenMovimiento, type CuerpoMovimiento } from "@/components/MovementSheet";
+import { almacenDelNavegador } from "@/components/useEnvio";
+import { claveDeEnvio, leerPendiente } from "@/lib/envio";
 import VoidSheet from "@/components/VoidSheet";
 import { apiSend, goToLogin } from "@/lib/api-client";
 import { formatCOP, money } from "@/lib/money";
@@ -16,6 +18,8 @@ interface Props {
   initialCursor: string | null;
   /** Rol de la SESIÓN DEL SERVIDOR. Solo esconde botones: la API igual responde 403. */
   isOwner: boolean;
+  storeId: string;
+  userId: string;
   /** Enlace de WhatsApp ya armado en el servidor (null si no hay celular o no hay deuda). */
   whatsappUrl: string | null;
 }
@@ -30,13 +34,23 @@ type Sheet =
 const dateFmt = new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "short" });
 const shortDate = (iso: string) => dateFmt.format(new Date(iso)).replace(".", "");
 
-export default function FichaClient({ customer, initialItems, initialCursor, isOwner, whatsappUrl }: Props) {
+export default function FichaClient({ customer, initialItems, initialCursor, isOwner, storeId, userId, whatsappUrl }: Props) {
   const router = useRouter();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [extra, setExtra] = useState<MovementDTO[]>([]);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState("");
+  // Fiados o abonos que se enviaron y no tienen respuesta. Se revisan al abrir y al cerrar cada hoja.
+  const [sinConfirmar, setSinConfirmar] = useState<{ kind: "FIADO" | "ABONO"; texto: string }[]>([]);
+  useEffect(() => {
+    setSinConfirmar(
+      (["FIADO", "ABONO"] as const).flatMap((kind) => {
+        const c = leerPendiente<CuerpoMovimiento>(almacenDelNavegador, claveDeEnvio(storeId, userId, kind === "FIADO" ? "fiado" : "abono", customer.id));
+        return c ? [{ kind, texto: resumenMovimiento(kind, c) }] : [];
+      })
+    );
+  }, [sheet, storeId, userId, customer.id]);
 
   // Cuando la ficha se vuelve a pedir al servidor (tras guardar o anular) se descartan las páginas extra.
   useEffect(() => {
@@ -76,6 +90,15 @@ export default function FichaClient({ customer, initialItems, initialCursor, isO
         {customer.note && <p className="mt-1 text-stone-600">{customer.note}</p>}
         {!customer.isActive && <p className="mt-2 font-bold text-stone-600">Cliente archivado</p>}
       </section>
+
+      {sinConfirmar.map((p) => (
+        <div key={p.kind} role="alert" className="mt-4 rounded-2xl border-4 border-amber-400 bg-amber-50 p-4">
+          <p className="font-black">No sabemos si quedó guardado: {p.texto}</p>
+          <button type="button" className="btn btn-primary mt-3" onClick={() => setSheet({ type: "movement", kind: p.kind })}>
+            Revisar
+          </button>
+        </div>
+      ))}
 
       {/* Acciones: fiar y abonar a un toque */}
       {customer.isActive && (
@@ -178,7 +201,9 @@ export default function FichaClient({ customer, initialItems, initialCursor, isO
         </p>
       )}
 
-      {sheet?.type === "movement" && <MovementSheet kind={sheet.kind} customer={customer} onClose={close} />}
+      {sheet?.type === "movement" && (
+        <MovementSheet kind={sheet.kind} customer={customer} storeId={storeId} userId={userId} onClose={close} />
+      )}
       {sheet?.type === "void" && <VoidSheet kind={sheet.kind} movementId={sheet.id} what={sheet.what} onClose={close} />}
       {sheet?.type === "edit" && <EditCustomerSheet customer={customer} onClose={close} />}
       {sheet?.type === "archive" && (
