@@ -18,6 +18,7 @@
 // parámetro (inyectable en pruebas). applyFailure() es la misma regla en TypeScript: sirve de especificación
 // y una prueba de integración comprueba que ambas dan el mismo resultado.
 // =====================================================================
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 
 export interface LimitCfg {
@@ -123,7 +124,7 @@ function toState(r: { fails: number; strikes: number; windowStart: Date; lockedU
 
 /** UNA consulta: estado actual de varias claves. */
 export async function readStates(keys: string[]): Promise<Map<string, RateState>> {
-  const rows = await prisma.rateLimit.findMany({ where: { key: { in: keys } } });
+  const rows = await leer(() => prisma.rateLimit.findMany({ where: { key: { in: keys } } }));
   return new Map(rows.map((r) => [r.key, toState(r)]));
 }
 

@@ -7,6 +7,7 @@
 // El EMPLOYEE ve solo lo que registró él (D13) y no recibe "Me deben": sin debt.summary.read ni se calcula (P4).
 // =====================================================================
 import { Prisma } from "@prisma/client";
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 import { bogotaDayRange } from "@/lib/dates";
 import { portfolioSummary } from "@/lib/fiados";
@@ -34,7 +35,7 @@ export async function resumenDeHoy(
   // Las columnas son "timestamp" sin zona con hora UTC: se convierte el parámetro para no depender de la sesión.
   const instante = (n: string) => `(${n}::timestamptz AT TIME ZONE 'UTC')`;
   const [filas, cartera] = await Promise.all([
-    prisma.$queryRawUnsafe(
+    leer(() => prisma.$queryRawUnsafe(
       `SELECT
          (SELECT COALESCE(SUM(v."cashAmount" + v."transferAmount"), 0) FROM "Sale" v
            WHERE v."storeId" = $1 AND v."voidedAt" IS NULL AND v."soldAt" >= ${instante("$2")} AND v."soldAt" < ${instante("$3")}${autor("v")}) AS vendido,
@@ -47,7 +48,7 @@ export async function resumenDeHoy(
       gte.toISOString(),
       lt.toISOString(),
       ...(soloSuyo ? [quien.userId] : [])
-    ) as Promise<Array<{ vendido: Prisma.Decimal; fiado: Prisma.Decimal; abonado: Prisma.Decimal }>>,
+    )) as Promise<Array<{ vendido: Prisma.Decimal; fiado: Prisma.Decimal; abonado: Prisma.Decimal }>>,
     can(quien.role, "debt.summary.read") ? portfolioSummary(storeId) : null,
   ]);
   const texto = (v: Prisma.Decimal) => moneyToString(money(v.toString()));

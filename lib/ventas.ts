@@ -31,6 +31,7 @@ import { HttpError, forbidden } from "@/lib/http";
 import { criterioFiado } from "@/lib/ledger";
 import { MAX_AMOUNT, money, moneyToString, ZERO } from "@/lib/money";
 import { can, type Role } from "@/lib/permissions";
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 import { assertQuantityForUnit, decodeCursor, stockSql } from "@/lib/productos";
 import { fechaEfectiva, liquidar, subtotalLinea, sumarSubtotales, tipoDePago, type PaymentTypeName } from "@/lib/venta-calculo";
@@ -201,10 +202,12 @@ async function readSale(
 }
 
 export async function getSale(actor: Actor, saleId: string): Promise<SaleDTO> {
-  const sale = await readSale(prisma, actor.storeId, saleId, {
-    includeCost: can(actor.role, "stats.profit.read"),
-    onlyUserId: actor.role === "OWNER" ? undefined : actor.userId,
-  });
+  const sale = await leer(() =>
+    readSale(prisma, actor.storeId, saleId, {
+      includeCost: can(actor.role, "stats.profit.read"),
+      onlyUserId: actor.role === "OWNER" ? undefined : actor.userId,
+    })
+  );
   if (!sale) throw notFoundSale(); // ajena, de otra tienda o inexistente: el mismo cuerpo
   return sale;
 }
@@ -214,7 +217,7 @@ export async function getSale(actor: Actor, saleId: string): Promise<SaleDTO> {
  * (el mismo corte que stockSql). Solo lectura.
  */
 export async function vuelveAlEstante(storeId: string, saleId: string): Promise<VuelveAlEstante[]> {
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT x.name, x.unit, x.quantity
        FROM "Sale" v
        LEFT JOIN LATERAL (
@@ -226,7 +229,7 @@ export async function vuelveAlEstante(storeId: string, saleId: string): Promise<
       ORDER BY x.name`,
     storeId,
     saleId
-  )) as Array<{ name: string | null; unit: ProductUnitName; quantity: string }>;
+  ))) as Array<{ name: string | null; unit: ProductUnitName; quantity: string }>;
   if (rows.length === 0) throw notFoundSale();
   return rows.filter((r) => r.name !== null).map((r) => ({ name: r.name!, unit: r.unit, quantity: text(r.quantity) }));
 }
@@ -580,7 +583,7 @@ export async function listSales(
     where.push(`(v."soldAt", v.id) < (${instant(new Date(at))}, ${param(id)}::text)`);
   }
 
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT ${SALE_COLUMNS}, li.names, li.n
        FROM "Sale" v ${SALE_JOINS}
        LEFT JOIN LATERAL (
@@ -590,7 +593,7 @@ export async function listSales(
       ORDER BY v."soldAt" DESC, v.id DESC
       LIMIT ${SALES_PAGE_SIZE + 1}`,
     ...params
-  )) as Array<Omit<SaleRow, "items" | "voided_by"> & { names: string[] | null; n: number }>;
+  ))) as Array<Omit<SaleRow, "items" | "voided_by"> & { names: string[] | null; n: number }>;
 
   const page = rows.slice(0, SALES_PAGE_SIZE);
   const last = page.at(-1);

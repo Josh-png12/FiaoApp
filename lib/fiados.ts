@@ -22,6 +22,7 @@
 // =====================================================================
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 import { contieneSql, patronContiene } from "@/lib/search";
 import { buildStatement, canAbonar, canVoidFiado, criterioFiado, type LedgerMovement, type StatementRow } from "@/lib/ledger";
@@ -103,7 +104,7 @@ export async function listCustomers(
               (COUNT(*) FILTER (WHERE c."isActive" AND (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) > 0) OVER ())::int AS debtors`
     : "";
 
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT * FROM (
        SELECT c.id, c.name, c.phone, c.note, c."isActive",
               (COALESCE(s.credit, 0) - COALESCE(p.paid, 0)) AS balance${columnasResumen}
@@ -121,7 +122,7 @@ export async function listCustomers(
     !opts.archived,
     namePattern,
     phonePattern
-  )) as Array<{
+  ))) as Array<{
     id: string;
     name: string;
     phone: string | null;
@@ -153,7 +154,7 @@ export function listarCartera(storeId: string, role: Role, opts: { q?: string; a
 }
 
 export async function portfolioSummary(storeId: string): Promise<PortfolioSummary> {
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT COALESCE(SUM(b), 0) AS total_owed, (COUNT(*) FILTER (WHERE b > 0))::int AS debtors FROM (
        SELECT COALESCE(s.credit, 0) - COALESCE(p.paid, 0) AS b
          FROM "Customer" c
@@ -162,18 +163,18 @@ export async function portfolioSummary(storeId: string): Promise<PortfolioSummar
         WHERE c."storeId" = $1 AND c."isActive"
      ) x WHERE b > 0`,
     storeId
-  )) as Array<{ total_owed: Prisma.Decimal; debtors: number }>;
+  ))) as Array<{ total_owed: Prisma.Decimal; debtors: number }>;
   return { totalOwed: moneyToString(dec(rows[0]?.total_owed)), debtors: rows[0]?.debtors ?? 0 };
 }
 
 /** Ficha del cliente con su saldo (1 viaje). null si no existe EN ESTA tienda (no revela si es de otra). */
 export async function getCustomer(storeId: string, customerId: string): Promise<CustomerDTO | null> {
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT c.id, c.name, c.phone, c.note, c."isActive", ${BALANCE_EXPR("c.\"storeId\"", "c.id")} AS balance
        FROM "Customer" c WHERE c."storeId" = $1 AND c.id = $2`,
     storeId,
     customerId
-  )) as Array<{ id: string; name: string; phone: string | null; note: string | null; isActive: boolean; balance: Prisma.Decimal }>;
+  ))) as Array<{ id: string; name: string; phone: string | null; note: string | null; isActive: boolean; balance: Prisma.Decimal }>;
   const r = rows[0];
   if (!r) return null;
   return { id: r.id, name: r.name, phone: r.phone, note: r.note, isActive: r.isActive, balance: moneyToString(dec(r.balance)) };
@@ -188,7 +189,7 @@ interface RawMovement extends LedgerMovement {
 
 /** Todos los movimientos del cliente (fiados + abonos) en UNA consulta. */
 async function loadMovements(storeId: string, customerId: string): Promise<RawMovement[]> {
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT 'FIADO' AS kind, v.id, ${FIADO.monto} AS amount, v."soldAt" AS at, v."createdAt", v.note, v."voidedAt", v."voidReason",
             (${FIADO.monto} <> v.total OR EXISTS (SELECT 1 FROM "SaleItem" i WHERE i."saleId" = v.id AND i."storeId" = v."storeId")) AS "voidFromSale"
        FROM "Sale" v WHERE v."storeId" = $1 AND v."customerId" = $2 AND ${FIADO.condicion}
@@ -197,7 +198,7 @@ async function loadMovements(storeId: string, customerId: string): Promise<RawMo
        FROM "Payment" p WHERE p."storeId" = $1 AND p."customerId" = $2`,
     storeId,
     customerId
-  )) as Array<{
+  ))) as Array<{
     kind: "FIADO" | "ABONO";
     id: string;
     amount: Prisma.Decimal;

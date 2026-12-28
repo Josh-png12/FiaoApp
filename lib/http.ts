@@ -5,6 +5,7 @@
 // Sin base de datos: sirve también en el middleware (Edge).
 // =====================================================================
 import { NextResponse } from "next/server";
+import { esErrorDeConexion } from "@/lib/conexion";
 import { rateLimitedMessage } from "@/lib/wait-text";
 
 export interface ErrorBody {
@@ -53,5 +54,7 @@ export function errorResponse(e: unknown): NextResponse<ErrorBody> {
     return jsonError(e.status, e.code, e.message);
   }
   console.error("[api] error no controlado:", e instanceof Error ? e.name : typeof e);
+  // Base de datos dormida o caída: las pantallas lo tratan como "sin respuesta" y la sesión no se toca.
+  if (esErrorDeConexion(e)) return jsonError(503, "DB_UNAVAILABLE", "Estamos abriendo la tienda. Espera un momento e intenta de nuevo.");
   return jsonError(500, "INTERNAL", "Algo salió mal. Intenta de nuevo.");
 }

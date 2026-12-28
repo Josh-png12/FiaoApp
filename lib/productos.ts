@@ -18,6 +18,7 @@ import { startOfBogotaDay } from "@/lib/dates";
 import { TX_OPTIONS } from "@/lib/fiados";
 import { HttpError } from "@/lib/http";
 import { MAX_AMOUNT, money, moneyToString } from "@/lib/money";
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 import { contieneSql, patronContiene, sinTildesSql } from "@/lib/search";
 import type { ProductCreateInput, ProductPatchInput, ProductUnitName } from "@/lib/validators/product";
@@ -120,7 +121,7 @@ export async function listProducts(
 ): Promise<{ products: ProductDTO[]; nextCursor: string | null }> {
   const q = (opts.q ?? "").replace(/\u0000/g, "").trim().slice(0, 80);
   const [afterKey, afterId] = opts.cursor ? decodeCursor(opts.cursor) : [null, null];
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT ${columns(opts.includeCost)}, p.sort_key
        FROM (SELECT x.*, lower(x.name) AS sort_key FROM "Product" x
               WHERE x."storeId" = $1 AND x."isActive" = $2
@@ -134,7 +135,7 @@ export async function listProducts(
     patronContiene(q),
     afterKey,
     afterId
-  )) as ProductRow[];
+  ))) as ProductRow[];
 
   const page = rows.slice(0, PRODUCTS_PAGE_SIZE);
   const last = page.at(-1);
@@ -147,7 +148,7 @@ export async function listProducts(
 /** Los activos con más líneas vendidas (no anuladas) en 30 días, completando por orden alfabético. */
 export async function frequentProducts(storeId: string, includeCost: boolean, now = new Date()): Promise<ProductDTO[]> {
   const since = new Date(now.getTime() - FREQUENT_DAYS * 24 * 3600_000);
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT ${columns(includeCost)}
        FROM (SELECT x.*, COALESCE(f.n, 0) AS times, lower(x.name) AS sort_key FROM "Product" x
                LEFT JOIN (SELECT i."productId", COUNT(*) AS n FROM "SaleItem" i
@@ -160,7 +161,7 @@ export async function frequentProducts(storeId: string, includeCost: boolean, no
       ORDER BY p.times DESC, p.sort_key, p.id`,
     storeId,
     since.toISOString()
-  )) as ProductRow[];
+  ))) as ProductRow[];
   return rows.map((r) => toDTO(r, includeCost));
 }
 
@@ -175,7 +176,7 @@ export const SHELF_LIMIT = 500;
 export async function shelfProducts(storeId: string, now = new Date()): Promise<ProductDTO[]> {
   const since = new Date(now.getTime() - FREQUENT_DAYS * 24 * 3600_000);
   const today = startOfBogotaDay(now);
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT ${columns(false)}
        FROM (SELECT x.*, lower(x.name) AS sort_key, COALESCE(f.n, 0) AS times,
                     ROW_NUMBER() OVER (ORDER BY COALESCE(f.n, 0) DESC, lower(x.name), x.id) AS puesto,
@@ -193,7 +194,7 @@ export async function shelfProducts(storeId: string, now = new Date()): Promise<
     storeId,
     since.toISOString(),
     today.toISOString()
-  )) as ProductRow[];
+  ))) as ProductRow[];
   return rows.map((r) => toDTO(r, false));
 }
 

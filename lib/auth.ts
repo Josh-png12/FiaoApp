@@ -11,6 +11,7 @@
 // =====================================================================
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE, verifyToken, type TokenClaims } from "@/lib/token";
 import type { Role } from "@/lib/permissions";
@@ -48,7 +49,7 @@ export async function resolveSession(token: string): Promise<Session | null> {
   const claims = await verifyToken(token);
   if (!claims) return null;
 
-  const u = await prisma.user.findUnique({
+  const u = await leer(() => prisma.user.findUnique({
     relationLoadStrategy: "join", // User + Store en UNA consulta (por defecto Prisma hace dos)
     where: { id: claims.userId },
     select: {
@@ -60,7 +61,7 @@ export async function resolveSession(token: string): Promise<Session | null> {
       mustChangePin: true,
       store: { select: { id: true, name: true, code: true, isActive: true } },
     },
-  });
+  }));
   if (!u || !u.isActive || !u.store.isActive) return null;
   if (u.tokenVersion !== claims.tokenVersion) return null;
 

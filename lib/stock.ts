@@ -16,6 +16,7 @@ import { Prisma } from "@prisma/client";
 import { TX_OPTIONS } from "@/lib/fiados";
 import { HttpError } from "@/lib/http";
 import { MAX_AMOUNT, money, moneyToString } from "@/lib/money";
+import { leer } from "@/lib/conexion";
 import { prisma } from "@/lib/prisma";
 import { assertQuantityForUnit, decodeCursor, productNotFound, stockSql } from "@/lib/productos";
 import type { ProductUnitName, StockEntryInput } from "@/lib/validators/product";
@@ -163,7 +164,7 @@ export async function listStockEntries(
   if (at !== null && Number.isNaN(Date.parse(at))) {
     throw new HttpError(400, "INVALID_CURSOR", "No pudimos seguir la lista. Vuelve a empezar.");
   }
-  const rows = (await prisma.$queryRawUnsafe(
+  const rows = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT ${ENTRY_COLUMNS}
        FROM "Product" p
        LEFT JOIN LATERAL (
@@ -178,7 +179,7 @@ export async function listStockEntries(
     productId,
     at === null ? null : new Date(at).toISOString(),
     id
-  )) as Array<EntryRow & { id: string | null }>;
+  ))) as Array<EntryRow & { id: string | null }>;
   if (rows.length === 0) throw productNotFound(); // el producto sin entradas trae una fila vacía
 
   const found = rows.filter((r) => r.id !== null) as EntryRow[];
@@ -207,10 +208,10 @@ export async function voidStockEntry(storeId: string, userId: string, entryId: s
     if (exists) throw new HttpError(409, "ALREADY_VOIDED", "Esta entrada ya está anulada.");
     throw new HttpError(404, "NOT_FOUND", "No encontramos esa entrada");
   }
-  const [p] = (await prisma.$queryRawUnsafe(
+  const [p] = (await leer(() => prisma.$queryRawUnsafe(
     `SELECT CASE WHEN p."trackStock" THEN ${stockSql("p")} END AS stock FROM "Product" p WHERE p."storeId" = $1 AND p.id = $2`,
     storeId,
     voided.productId
-  )) as Array<{ stock: Prisma.Decimal | null }>;
+  ))) as Array<{ stock: Prisma.Decimal | null }>;
   return { stock: p.stock === null ? null : text(p.stock) };
 }

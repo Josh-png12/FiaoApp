@@ -13,6 +13,7 @@
 // mismos contadores (se arman con el celular ENVIADO) y hacen UN bcrypt.compare con el mismo costo
 // (el inexistente usa dummyVerify, que también calcula el HMAC con pepper).
 // =====================================================================
+import { leer } from "@/lib/conexion";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -56,10 +57,12 @@ export type LoginResult =
 
 /** ¿Esta IP (HMAC) tuvo un login correcto de esta cuenta en los últimos 30 días? Señal DÉBIL (D15). */
 async function isKnownIp(userId: string, ipHash: string, ip: string, now: Date): Promise<boolean> {
-  const row = await prisma.authEvent.findFirst({
-    where: { userId, type: "LOGIN_OK", ipHash, createdAt: { gte: new Date(now.getTime() - KNOWN_IP_WINDOW_MS) } },
-    select: { id: true },
-  });
+  const row = await leer(() =>
+    prisma.authEvent.findFirst({
+      where: { userId, type: "LOGIN_OK", ipHash, createdAt: { gte: new Date(now.getTime() - KNOWN_IP_WINDOW_MS) } },
+      select: { id: true },
+    })
+  );
   return ip !== UNKNOWN_IP && !!row; // "unknown" es un cubo compartido: nunca es "conocida"
 }
 
@@ -104,7 +107,7 @@ export async function login(input: { phone: string; pin: string }, meta: Request
   }
 
   // 2) usuario + tienda en una sola lectura
-  const user = await prisma.user.findUnique({
+  const user = await leer(() => prisma.user.findUnique({
     relationLoadStrategy: "join", // User + Store en UNA consulta (por defecto Prisma hace dos)
     where: { phone: input.phone },
     select: {
@@ -117,7 +120,7 @@ export async function login(input: { phone: string; pin: string }, meta: Request
       storeId: true,
       store: { select: { name: true, isActive: true } },
     },
-  });
+  }));
 
   // 2b) contador de cuenta bloqueado: solo una IP conocida lo salta (D15). Nunca da acceso extra.
   const acctState = states.get(keys.acct);
