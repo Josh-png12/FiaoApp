@@ -34,10 +34,11 @@ function Destino({ href, activo, icono, children }: { href: string; activo: bool
 export default function MarcoApp({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   if (SIN_NAVEGACION.includes(path)) return <>{children}</>;
+  const ancha = path === "/ventas" || path === "/productos";
   return (
     <div className="flex min-h-dvh flex-col lg:pl-28">
       {/* Las pantallas viejas conservan su columna hasta el paso 6. */}
-      <div className="mx-auto w-full max-w-md flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">{children}</div>
+      <div className={`mx-auto w-full flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 ${ancha ? "max-w-md md:max-w-4xl" : "max-w-md"}`}>{children}</div>
       <nav
         aria-label="Secciones"
         className="fixed inset-x-0 bottom-0 mx-auto max-w-md border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] font-tienda lg:inset-y-0 lg:right-auto lg:mx-0 lg:w-28 lg:border-t-0 lg:border-r"
@@ -57,7 +58,7 @@ export default function MarcoApp({ children }: { children: React.ReactNode }) {
             </span>
             <span className="font-letrero text-lg leading-tight font-normal">VENDER</span>
           </Link>
-          <Destino href="/ventas" activo={path === "/ventas"} icono={ICONOS.ventas}>
+          <Destino href="/ventas" activo={path.startsWith("/ventas")} icono={ICONOS.ventas}>
             Ventas
           </Destino>
         </div>

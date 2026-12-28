@@ -60,9 +60,9 @@ export default async function HoyPage() {
         <Link href="/fiados" className="btn btn-primary">
           📒 Anotar fiado
         </Link>
-        <a href="/ventas/nueva" className="btn btn-secondary">
+        <Link href="/ventas/nueva" className="btn btn-secondary">
           💵 Anotar venta
-        </a>
+        </Link>
       </section>
     </main>
   );
