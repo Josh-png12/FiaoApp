@@ -8,6 +8,7 @@ import { textoCantidadDe } from "@/lib/cantidad";
 import { nombreCanal } from "@/lib/cobro";
 import { formatCOP, money } from "@/lib/money";
 import Cuaderno from "./Cuaderno";
+import Equivocado from "./Equivocado";
 import type { VentaHecha } from "./Listo";
 import { useSinDobleToque } from "./useSinDobleToque";
 
@@ -18,11 +19,12 @@ const Renglon = ({ que, cuanto }: { que: string; cuanto: string }) => (
   </li>
 );
 
-export default function QuedoFiado({ venta, onOtra }: { venta: VentaHecha; onOtra: () => void }) {
+export default function QuedoFiado({ venta, onOtra, puedeAnular }: { venta: VentaHecha; onOtra: () => void; puedeAnular: boolean }) {
   const { sale, balance } = venta;
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
   const protegido = useSinDobleToque();
+  const desde = useRef(Date.now());
   const pagoEfectivo = money(sale.cash);
   const pagoTransferencia = money(sale.transfer);
 
@@ -63,6 +65,7 @@ export default function QuedoFiado({ venta, onOtra }: { venta: VentaHecha; onOtr
         </div>
       </Cuaderno>
       <Zocalo className="ancho:items-center bajo:pt-2 bajo:pb-2 [&>button]:ancho:w-full [&>button]:ancho:max-w-md">
+        {puedeAnular && <Equivocado id={sale.id} desde={desde} />}
         <BotonCartulina onClick={() => protegido(onOtra)} className="min-h-[66px] font-letrero text-3xl font-normal bajo:min-h-12">
           Otra venta
         </BotonCartulina>

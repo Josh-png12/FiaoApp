@@ -5,6 +5,7 @@ import Decimal from "decimal.js";
 import { useEffect, useRef, useState } from "react";
 import BotonCartulina from "@/components/tienda/BotonCartulina";
 import { Billete, OpcionPago } from "@/components/tienda/Billete";
+import Equivocado from "./Equivocado";
 import Calculadora from "@/components/tienda/Calculadora";
 import Moneda from "@/components/tienda/Moneda";
 import Zocalo from "@/components/tienda/Zocalo";
@@ -20,6 +21,7 @@ const MAX_RECIBIDO = 100_000_000;
 export interface VentaHecha {
   /** La venta como quedó en el servidor. */
   sale: {
+    id: string;
     total: string;
     cash: string;
     transfer: string;
@@ -34,7 +36,7 @@ export interface VentaHecha {
   warnings: { productId: string; name: string; stock: string }[];
 }
 
-export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: () => void }) {
+export default function Listo({ venta, onOtra, puedeAnular }: { venta: VentaHecha; onOtra: () => void; puedeAnular: boolean }) {
   const [recibido, setRecibido] = useState(0);
   // Lo que se está escribiendo en "Otro valor"; null = no se está escribiendo.
   const [escribiendo, setEscribiendo] = useState<number | null>(null);
@@ -167,6 +169,7 @@ export default function Listo({ venta, onOtra }: { venta: VentaHecha; onOtra: ()
         </div>
       </main>
       <Zocalo className="ancho:items-center [&>button]:ancho:w-full [&>button]:ancho:max-w-md [&>button]:bajo:min-h-12 bajo:pt-2 bajo:pb-2">
+        {puedeAnular && escribiendo === null && <Equivocado id={venta.sale.id} desde={desde} />}
         {/* Un doble toque en "Cobrar" no debe caer aquí. */}
         <BotonCartulina color={escribiendo === null ? "accion" : "blanco"} onClick={() => Date.now() - desde.current > 500 && onOtra()} className="min-h-[66px] font-letrero text-3xl font-normal">
           Otra venta

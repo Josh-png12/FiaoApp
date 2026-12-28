@@ -5,9 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { apiSend, goToLogin } from "@/lib/api-client";
 import { ESPERA_MS } from "@/lib/envio";
 import type { SaleDTO } from "@/lib/ventas";
+import AnularVenta from "./AnularVenta";
 import DetalleVenta from "./DetalleVenta";
 
-export default function CargarVenta({ id }: { id: string }) {
+export default function CargarVenta({ id, puedeAnular, onAnulada }: { id: string; puedeAnular: boolean; onAnulada: () => void }) {
   const [venta, setVenta] = useState<SaleDTO | null>(null);
   const [error, setError] = useState("");
 
@@ -32,5 +33,17 @@ export default function CargarVenta({ id }: { id: string }) {
     );
   }
   if (!venta) return <p role="status">Cargando la venta...</p>;
-  return <DetalleVenta venta={venta} />;
+  return (
+    <DetalleVenta venta={venta}>
+      {puedeAnular && (
+        <AnularVenta
+          venta={venta}
+          onCambio={() => {
+            onAnulada();
+            void cargar();
+          }}
+        />
+      )}
+    </DetalleVenta>
+  );
 }

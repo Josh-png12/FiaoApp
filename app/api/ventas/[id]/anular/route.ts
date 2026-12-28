@@ -3,9 +3,14 @@ import { NextResponse } from "next/server";
 import { parseJson } from "@/lib/api-parse";
 import { route } from "@/lib/route";
 import { anulacionSchema } from "@/lib/validators";
-import { voidSale } from "@/lib/ventas";
+import { voidSale, vuelveAlEstante } from "@/lib/ventas";
 
 export const runtime = "nodejs";
+
+/** Antes de confirmar: qué productos volverían al estante. */
+export const GET = route({ action: "sale.void" }, async ({ store, params }) =>
+  NextResponse.json({ vuelven: await vuelveAlEstante(store.id, String((await params).id ?? "")) })
+);
 
 export const POST = route({ action: "sale.void" }, async ({ user, store, params }, req) => {
   const { reason } = await parseJson(req, anulacionSchema);

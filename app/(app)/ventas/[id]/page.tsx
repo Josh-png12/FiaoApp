@@ -1,8 +1,10 @@
 // El EMPLOYEE solo abre las suyas y sin costo: lo decide getSale, igual que en la API.
 import Link from "next/link";
+import AnularVenta from "@/components/historial/AnularVenta";
 import DetalleVenta from "@/components/historial/DetalleVenta";
 import { getSession } from "@/lib/auth";
 import { HttpError } from "@/lib/http";
+import { can } from "@/lib/permissions";
 import { getSale, type SaleDTO } from "@/lib/ventas";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +27,7 @@ export default async function VentaPage({ params }: { params: Promise<{ id: stri
         ← Ventas
       </Link>
       {venta ? (
-        <DetalleVenta venta={venta} />
+        <DetalleVenta venta={venta}>{can(user.role, "sale.void") && <AnularVenta venta={venta} />}</DetalleVenta>
       ) : (
         <p role="status" className="py-8 text-center font-tienda text-xl font-bold">
           No encontramos esa venta

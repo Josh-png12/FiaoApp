@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import BottomSheet from "@/components/BottomSheet";
 import EditCustomerSheet from "@/components/EditCustomerSheet";
@@ -167,6 +168,11 @@ export default function FichaClient({ customer, initialItems, initialCursor, isO
                 )}
                 {m.voidFromSale && !m.voided && (
                   <p className="mt-2 text-sm text-stone-600">Viene de una venta: se anula desde la venta, no desde aquí.</p>
+                )}
+                {isOwner && m.voidFromSale && (
+                  <Link href={`/ventas/${m.id}`} className="mt-2 inline-flex min-h-12 items-center rounded-xl border-2 border-stone-300 px-4 font-bold">
+                    Ver la venta
+                  </Link>
                 )}
                 {isOwner && !m.voided && !m.voidFromSale && (
                   <button

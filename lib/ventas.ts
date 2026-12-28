@@ -23,6 +23,7 @@
 // =====================================================================
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
+import type { VuelveAlEstante } from "@/lib/anulacion-venta";
 import { Prisma } from "@prisma/client";
 import { bogotaDayRange } from "@/lib/dates";
 import { BALANCE_EXPR, TX_OPTIONS } from "@/lib/fiados";
@@ -206,6 +207,28 @@ export async function getSale(actor: Actor, saleId: string): Promise<SaleDTO> {
   });
   if (!sale) throw notFoundSale(); // ajena, de otra tienda o inexistente: el mismo cuerpo
   return sale;
+}
+
+/**
+ * Lo que volvería al estante si se anula: las líneas de productos que llevan inventario desde antes de la venta
+ * (el mismo corte que stockSql). Solo lectura.
+ */
+export async function vuelveAlEstante(storeId: string, saleId: string): Promise<VuelveAlEstante[]> {
+  const rows = (await prisma.$queryRawUnsafe(
+    `SELECT x.name, x.unit, x.quantity
+       FROM "Sale" v
+       LEFT JOIN LATERAL (
+         SELECT MIN(i."productName") AS name, MIN(i.unit::text) AS unit, SUM(i.quantity)::text AS quantity
+           FROM "SaleItem" i JOIN "Product" p ON p.id = i."productId" AND p."storeId" = i."storeId"
+          WHERE i."storeId" = v."storeId" AND i."saleId" = v.id AND p."trackStock" AND v."soldAt" >= p."trackStockSince"
+          GROUP BY i."productId") x ON true
+      WHERE v."storeId" = $1 AND v.id = $2
+      ORDER BY x.name`,
+    storeId,
+    saleId
+  )) as Array<{ name: string | null; unit: ProductUnitName; quantity: string }>;
+  if (rows.length === 0) throw notFoundSale();
+  return rows.filter((r) => r.name !== null).map((r) => ({ name: r.name!, unit: r.unit, quantity: text(r.quantity) }));
 }
 
 // ---------- Crear ----------

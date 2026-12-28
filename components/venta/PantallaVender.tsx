@@ -74,9 +74,10 @@ interface Props {
   puedeCrear: boolean;
   puedeCambiarPrecio: boolean;
   puedeDescontar: boolean;
+  puedeAnular: boolean;
 }
 
-export default function PantallaVender({ tienda, storeId, userId, productos: delServidor, falloAlCargar, puedeCrear, puedeCambiarPrecio, puedeDescontar }: Props) {
+export default function PantallaVender({ tienda, storeId, userId, productos: delServidor, falloAlCargar, puedeCrear, puedeCambiarPrecio, puedeDescontar, puedeAnular }: Props) {
   const router = useRouter();
   const clave = claveDeVenta(storeId, userId);
   const [productos, setProductos] = useState(delServidor);
@@ -236,7 +237,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
 
   if (hecha) {
     const Fin = Number(hecha.sale.credit) > 0 ? QuedoFiado : Listo;
-    return <Fin venta={hecha} onOtra={() => setHecha(null)} />;
+    return <Fin venta={hecha} puedeAnular={puedeAnular} onOtra={() => setHecha(null)} />;
   }
 
   const confirmar = porConfirmar && (

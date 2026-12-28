@@ -26,7 +26,13 @@ type Pagina = { sales: SaleSummaryDTO[]; nextCursor: string | null };
 const chip = (activo: boolean) =>
   `min-h-12 cursor-pointer rounded-[4px] border-2 border-texto px-3 ${activo ? "bg-texto text-white" : "bg-white text-texto"}`;
 
-export default function Historial({ periodoInicial, medioInicial }: { periodoInicial: Periodo; medioInicial: FiltroMedio }) {
+interface Props {
+  periodoInicial: Periodo;
+  medioInicial: FiltroMedio;
+  puedeAnular: boolean;
+}
+
+export default function Historial({ periodoInicial, medioInicial, puedeAnular }: Props) {
   const [periodo, setPeriodo] = useState(periodoInicial);
   const [medio, setMedio] = useState(medioInicial);
   const [ventas, setVentas] = useState<SaleSummaryDTO[] | null>(null);
@@ -160,7 +166,16 @@ export default function Historial({ periodoInicial, medioInicial }: { periodoIni
           )}
         </div>
         <aside aria-label="Detalle de la venta" className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto border-2 border-texto bg-papel p-4 md:block">
-          {elegida ? <CargarVenta key={elegida} id={elegida} /> : <p>Toca una venta para ver el detalle.</p>}
+          {elegida ? (
+            <CargarVenta
+              key={elegida}
+              id={elegida}
+              puedeAnular={puedeAnular}
+              onAnulada={() => setVentas((vs) => vs?.map((v) => (v.id === elegida ? { ...v, voided: true } : v)) ?? null)}
+            />
+          ) : (
+            <p>Toca una venta para ver el detalle.</p>
+          )}
         </aside>
       </div>
     </main>
