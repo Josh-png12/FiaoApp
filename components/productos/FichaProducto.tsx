@@ -13,6 +13,7 @@ import { preguntaPrecio } from "@/lib/cantidad";
 import { ESPERA_MS } from "@/lib/envio";
 import { cuandoFue } from "@/lib/historial";
 import { formatCOP } from "@/lib/money";
+import { cambiosDe, formularioDe } from "@/lib/producto-cambios";
 import { cuanto, mensajeUnidad } from "@/lib/productos-texto";
 import type { ProductDTO } from "@/lib/productos";
 import type { StockEntryDTO } from "@/lib/stock";
@@ -28,11 +29,12 @@ interface Props {
 }
 
 export default function FichaProducto({ producto, onCerrar }: Props) {
-  const [nombre, setNombre] = useState(producto.name);
-  const [precio, setPrecio] = useState(producto.salePrice);
-  const [unidad, setUnidad] = useState(producto.unit);
-  const [dibujo, setDibujo] = useState(producto.iconKey);
-  const [costo, setCosto] = useState(producto.unitCost ?? "");
+  const [inicial] = useState(() => formularioDe(producto));
+  const [nombre, setNombre] = useState(inicial.nombre);
+  const [precio, setPrecio] = useState(inicial.precio);
+  const [unidad, setUnidad] = useState(inicial.unidad);
+  const [dibujo, setDibujo] = useState(inicial.dibujo);
+  const [costo, setCosto] = useState(inicial.costo);
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [entradas, setEntradas] = useState<StockEntryDTO[] | null>(null);
@@ -78,7 +80,8 @@ export default function FichaProducto({ producto, onCerrar }: Props) {
 
   function enviarFormulario(e: React.FormEvent) {
     e.preventDefault();
-    const patch = { name: nombre, salePrice: precio, unit: unidad, iconKey: dibujo, unitCost: costo || null };
+    const patch = cambiosDe(producto, { nombre, precio, unidad, dibujo, costo });
+    if (Object.keys(patch).length === 0) return onCerrar(cambioEntradas ? "" : undefined);
     const revision = productPatchSchema.safeParse(patch);
     if (!revision.success) return setError(revision.error.issues[0].message);
     void guardar(patch, `Guardado: ${nombre.trim()}`);
