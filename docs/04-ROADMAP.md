@@ -49,6 +49,8 @@
 
 ## Sprint 7 — Fase 2: cierre de caja + estadísticas
 - [ ] Cierre de caja diario (esperado vs. contado, diferencia).
+> Adelantado en el Sprint 2 (docs/SPRINT2-VENTAS.md §5 y §6): Ventas → Resumen con barras por día y lo más vendido, y la
+> tienda de demostración. Siguen pendientes el margen, "sin rotación" y todo lo de gastos.
 - [ ] Estadísticas: barras de ventas por día, margen del período, top vendidos / sin rotación,
       fiado nuevo vs. cobrado.
 - [ ] Insights por reglas (frases accionables, mín. 5 reglas iniciales).
