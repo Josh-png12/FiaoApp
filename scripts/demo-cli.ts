@@ -82,6 +82,7 @@ async function principal() {
         "",
         `Dueña (${DEMO.owner.name}):  celular ${DEMO.phone}   PIN ${pin.dueno}`,
         `Empleada (${DEMO.employee.name}): código ${DEMO.code}   usuario ${DEMO.employee.username}   PIN ${pin.empleada}`,
+        "(La app todavía no tiene pantalla para entrar como empleado: esta cuenta sirve para mostrar quién vendió, no para iniciar sesión.)",
         "",
         "Cada vez que se corre demo:reiniciar cambian los PIN y se cierran las sesiones abiertas.",
         "",
