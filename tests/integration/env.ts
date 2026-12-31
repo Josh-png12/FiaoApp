@@ -3,6 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { assertSafeTestDatabase } from "./guard";
 
+/** Valor de una línea de .env: entre comillas (lo que siga, p. ej. un #comentario, no cuenta) o tal cual. */
+export function envValue(raw: string): string {
+  const quoted = /^(["'])(.*?)\1\s*(#.*)?$/.exec(raw);
+  return quoted ? quoted[2] : raw;
+}
+
 export function readEnvFile(name: string): Record<string, string> {
   const file = path.resolve(process.cwd(), name);
   if (!fs.existsSync(file)) return {};
@@ -10,7 +16,7 @@ export function readEnvFile(name: string): Record<string, string> {
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
     if (!m) continue;
-    out[m[1]] = m[2].replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+    out[m[1]] = envValue(m[2]);
   }
   return out;
 }

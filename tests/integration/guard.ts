@@ -24,6 +24,10 @@ export function assertSafeTestDatabase(
   if (!testHost) {
     throw new Error("DATABASE_URL_TEST no es una URL válida.");
   }
+  // Si no se puede leer la de desarrollo, no se puede comprobar que sean distintas: se para.
+  if (devUrl && !dbHost(devUrl)) {
+    throw new Error("DATABASE_URL (desarrollo) no se puede leer: no se corre nada sin poder compararlas.");
+  }
   if (devUrl && dbHost(devUrl) === testHost) {
     throw new Error(
       "DATABASE_URL_TEST apunta al mismo servidor que DATABASE_URL (desarrollo). " +

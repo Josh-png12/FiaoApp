@@ -1,6 +1,7 @@
 // La guarda que impide correr las pruebas destructivas contra desarrollo.
 // Pura: usa URLs falsas, no toca ninguna base de datos.
 import { describe, expect, it } from "vitest";
+import { envValue } from "./env";
 import { assertSafeTestDatabase, dbHost } from "./guard";
 
 const DEV = "postgresql://u:p@ep-dev-aaa-pooler.region.aws.neon.tech/neondb?sslmode=require";
@@ -41,6 +42,16 @@ describe("assertSafeTestDatabase", () => {
       expect((e as Error).message).not.toContain("u:p");
       expect((e as Error).message).not.toContain("ep-dev-aaa");
     }
+  });
+
+  it("lee un valor entre comillas seguido de un comentario", () => {
+    expect(envValue(`"${DEV}" #comentario`)).toBe(DEV);
+    expect(envValue(`'${DEV}'`)).toBe(DEV);
+    expect(envValue(DEV)).toBe(DEV);
+  });
+
+  it("si no puede leer la de desarrollo, no deja correr", () => {
+    expect(() => assertSafeTestDatabase(TEST, `"${DEV}" #x`)).toThrow(/no se puede leer/);
   });
 
   it("dbHost normaliza el host", () => {
