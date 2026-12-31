@@ -332,15 +332,20 @@ function armarVenta(
 /** Las compras que dejan cada producto con las existencias que se quieren hoy (lo vendido + lo que queda). */
 function entradasDe(r: Azar, productos: DatosDemo["productos"], ventas: VentaDemo[], dias: string[], ahora: Date): DatosDemo["entradas"] {
   const entradas: DatosDemo["entradas"] = [];
+  // Lo vendido (sin anuladas) por producto en cada quincena de la historia, en una sola pasada.
+  const porQuincena = new Map(productos.map((p) => [p.id, Array.from({ length: Math.ceil(dias.length / 15) }, () => ZERO)]));
+  const posicion = new Map(dias.map((d, i) => [d, i]));
+  for (const v of ventas) {
+    if (v.voided) continue;
+    const tramo = Math.floor(posicion.get(bogotaDateKey(v.at))! / 15);
+    for (const i of v.items) {
+      const t = porQuincena.get(i.productId)!;
+      t[tramo] = t[tramo].plus(i.quantity);
+    }
+  }
   for (const p of productos) {
     if (p.inv === "sin") continue;
-    // Lo vendido (sin anuladas) en cada quincena de la historia.
-    const tramos = Array.from({ length: Math.ceil(dias.length / 15) }, () => ZERO);
-    for (const v of ventas) {
-      if (v.voided) continue;
-      const tramo = Math.floor(dias.indexOf(bogotaDateKey(v.at)) / 15);
-      for (const i of v.items) if (i.productId === p.id) tramos[tramo] = tramos[tramo].plus(i.quantity);
-    }
+    const tramos = porQuincena.get(p.id)!;
     const queda = p.inv === "poco" ? r.entero(1, 3) : p.inv === "negativo" ? -3 : r.entero(8, 40);
     let falta = tramos.reduce((s, t) => s.plus(t), ZERO).plus(queda);
     // Cada quincena se compra lo que se vendió en ella; la primera compra cubre además lo que queda.

@@ -50,7 +50,8 @@ export default function Barras({ periodo, desde, serie, ahora }: Props) {
               aria-label={`${nombrePunto(periodo, p.clave)}: ${p.futuro ? "todavía no llega" : `vendiste ${formatCOP(p.vendido)}`}`}
               onClick={() => setElegida(marcada ? null : p.clave)}
               data-ahora={p.clave === ahora ? "" : undefined}
-              className="flex min-w-10 flex-1 cursor-pointer flex-col items-center gap-1 px-px disabled:cursor-default"
+              // Las 7 de la semana caben siempre; con más (horas o días del mes) se corre hacia los lados.
+              className={`flex flex-1 cursor-pointer flex-col items-center gap-1 px-px disabled:cursor-default ${barras.length > 7 ? "min-w-10" : "min-w-0"}`}
             >
               <span className="flex h-36 w-full items-end border-b-4 border-repisa-borde bajo:h-24">
                 <span
@@ -82,31 +83,34 @@ export default function Barras({ periodo, desde, serie, ahora }: Props) {
         )}
       </div>
 
-      <table className="sr-only">
-        <caption>{periodo === "dia" ? "Lo vendido por hora" : "Lo vendido por día"}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{periodo === "dia" ? "Hora" : "Día"}</th>
-            <th scope="col">Vendí</th>
-            <th scope="col">Me entró</th>
-            <th scope="col">Fié</th>
-            <th scope="col">Ventas</th>
-          </tr>
-        </thead>
-        <tbody>
-          {barras
-            .filter((p) => !p.futuro)
-            .map((p) => (
-              <tr key={p.clave}>
-                <th scope="row">{nombrePunto(periodo, p.clave)}</th>
-                <td>{formatCOP(p.vendido)}</td>
-                <td>{formatCOP(p.entro)}</td>
-                <td>{formatCOP(p.fiado)}</td>
-                <td>{p.ventas}</td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
+      {/* El sr-only va en un div: una <table> no se deja achicar y ensancha la página en el celular. */}
+      <div className="sr-only">
+        <table>
+          <caption>{periodo === "dia" ? "Lo vendido por hora" : "Lo vendido por día"}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{periodo === "dia" ? "Hora" : "Día"}</th>
+              <th scope="col">Vendí</th>
+              <th scope="col">Me entró</th>
+              <th scope="col">Fié</th>
+              <th scope="col">Ventas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {barras
+              .filter((p) => !p.futuro)
+              .map((p) => (
+                <tr key={p.clave}>
+                  <th scope="row">{nombrePunto(periodo, p.clave)}</th>
+                  <td>{formatCOP(p.vendido)}</td>
+                  <td>{formatCOP(p.entro)}</td>
+                  <td>{formatCOP(p.fiado)}</td>
+                  <td>{p.ventas}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

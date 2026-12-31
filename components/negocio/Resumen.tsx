@@ -183,7 +183,7 @@ function Cuerpo({ datos, hoy }: { datos: ResumenNegocio; hoy: string }) {
                       </span>
                     </div>
                     <div aria-hidden="true" className="h-4 bg-stone-200">
-                      <div className={`h-full ${p.color}`} style={{ width: `${porcentaje(p.valor, datos.vendido)}%` }} />
+                      {money(p.valor).gt(0) && <div className={`h-full ${p.color}`} style={{ width: `${porcentaje(p.valor, datos.vendido)}%` }} />}
                     </div>
                   </li>
                 ))}
