@@ -1,69 +1,76 @@
-// Pantalla "Hoy" — lo primero que ve el tendero al abrir la app.
-// Responde en < 5 segundos: ¿cuánto vendí hoy? ¿cuánto me deben en total?
+// Pantalla "Hoy" — lo primero que ve el tendero al abrir la app: vender, cuánto vendió, cuánto le entró y cuánto fió.
+// El empleado ve solo lo suyo, sin "Me deben" ni las barras de la tienda (lo deciden lib/hoy y listSales).
 import Link from "next/link";
+import Cifra from "@/components/negocio/Cifra";
+import UltimasVentas from "@/components/negocio/UltimasVentas";
+import Semana from "@/components/negocio/Semana";
+import Letrero from "@/components/tienda/Letrero";
 import { getSession } from "@/lib/auth";
-import { resumenDeHoy } from "@/lib/hoy";
-import { formatCOP, money, ZERO } from "@/lib/money";
 import { formatBogotaDate } from "@/lib/dates";
+import { resumenDeHoy, ultimosSieteDias } from "@/lib/hoy";
+import { formatCOP, money } from "@/lib/money";
+import { can } from "@/lib/permissions";
+import { listSales } from "@/lib/ventas";
 
 export const dynamic = "force-dynamic";
 
 export default async function HoyPage() {
-  const session = (await getSession())!; // layout ya validó
-  const resumen = await resumenDeHoy(session.store.id, { userId: session.user.id, role: session.user.role });
-
-  const vendidoHoy = money(resumen.vendido);
-  const fiadoDeHoy = money(resumen.fiado);
-  const entroHoy = money(resumen.entro);
-  // Saldo derivado de movimientos — nunca un campo cacheado (regla de dominio)
-  // Sin permiso no hay dato y no se dibuja la tarjeta
+  const { store, user } = (await getSession())!; // layout ya validó
+  const actor = { storeId: store.id, userId: user.id, userName: user.name, role: user.role };
+  const [resumen, dias, ventas] = await Promise.all([
+    resumenDeHoy(store.id, { userId: user.id, role: user.role }),
+    can(user.role, "stats.read") ? ultimosSieteDias(store.id) : null,
+    listSales(actor, {}),
+  ]);
+  // Sin permiso no hay dato y no se dibuja la tarjeta (P4).
   const meDeben = resumen.meDeben === undefined ? null : money(resumen.meDeben);
 
   return (
-    <main className="px-5 pt-6">
-      <p className="text-stone-500 first-letter:uppercase">
-        {formatBogotaDate()}
+    <main className="px-4 pt-4 pb-4 font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
+      <div className="flex">
+        <Letrero nombre={store.name} />
+      </div>
+      <p className="mt-1 first-letter:uppercase">
+        {formatBogotaDate()} · Hola, {user.name}
       </p>
-      <h1 className="mb-6 text-2xl font-black">Hola, {session.user.name} 👋</h1>
 
-      {/* Lo más importante primero: cuánto me deben */}
+      <Link href="/ventas/nueva" className="mt-4 flex min-h-20 items-center justify-center rounded-[4px] border-2 border-texto bg-accion font-letrero text-4xl font-normal">
+        Vender
+      </Link>
+
+      <section aria-label="Lo de hoy" className="mt-4 grid grid-cols-2 gap-2">
+        <div className="col-span-2">
+          <Cifra titulo="Vendí hoy" valor={formatCOP(resumen.vendido)}>
+            Todo lo que vendiste, con lo fiado
+          </Cifra>
+        </div>
+        <Cifra titulo="Me entró" valor={formatCOP(resumen.entro)} color="text-cobrado">
+          Ventas y abonos
+        </Cifra>
+        <Cifra titulo="Fié" valor={formatCOP(resumen.fiado)}>
+          Quedaron debiendo
+        </Cifra>
+      </section>
+
       {meDeben && (
-        <section className="mb-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
-          <p className="font-bold text-stone-500">Me deben en total</p>
-          <p className="text-4xl font-black text-debt">
-            {formatCOP(meDeben.greaterThan(ZERO) ? meDeben : ZERO)}
-          </p>
-        </section>
+        <Link href="/fiados" className="mt-2 block">
+          {meDeben.gt(0) ? (
+            <Cifra titulo="Me deben en total" valor={formatCOP(meDeben)} color="text-deuda">
+              Ver los fiados ›
+            </Cifra>
+          ) : (
+            <span className="block rounded-[4px] border-2 border-texto bg-papel p-3 text-center text-xl">Nadie te debe</span>
+          )}
+        </Link>
       )}
 
-      <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-          <p className="text-sm font-bold text-stone-500">Vendí hoy</p>
-          <p className="text-2xl font-black text-brand">
-            {formatCOP(vendidoHoy)}
-          </p>
-        </div>
-        <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-          <p className="text-sm font-bold text-stone-500">Fié hoy</p>
-          <p className="text-2xl font-black">{formatCOP(fiadoDeHoy)}</p>
-        </div>
-        <div className="col-span-2 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-          <p className="text-sm font-bold text-stone-500">Me entró hoy</p>
-          <p className="text-2xl font-black text-brand">
-            {formatCOP(entroHoy)}
-          </p>
-        </div>
-      </section>
+      {dias && <Semana dias={dias} />}
 
-      {/* Acciones rápidas (Sprint 2 les da vida) */}
-      <section className="mt-6 flex flex-col gap-3">
-        <Link href="/fiados" className="btn btn-primary">
-          📒 Anotar fiado
-        </Link>
-        <Link href="/ventas/nueva" className="btn btn-secondary">
-          💵 Anotar venta
-        </Link>
-      </section>
+      <UltimasVentas ventas={ventas.sales.slice(0, 3)} />
+
+      <Link href="/fiados" className="mt-5 flex min-h-14 items-center justify-center rounded-[4px] border-2 border-texto bg-white">
+        Anotar fiado
+      </Link>
     </main>
   );
 }

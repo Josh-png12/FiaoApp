@@ -873,3 +873,10 @@ mismas, así que "Vendí hoy" ahora incluye lo fiado y "Me entró" reemplaza a "
   "Lo que más vendes" en repisas. No muestra ganancia.
 - Tocar una barra dice cuánto fue y ofrece "Ver las ventas de ese día" (`/ventas?ver=historial&dia=YYYY-MM-DD`). Cada
   gráfica tiene su tabla para lector de pantalla.
+
+### "Hoy" (rediseño adelantado del paso 6)
+
+Letrero con el nombre de la tienda, **Vender** como botón principal, Vendí, Me entró y Fié, "Me deben en total" (o "Nadie te
+debe"), barras de los últimos 7 días que abren ese día en el Resumen, las 3 últimas ventas y "Anotar fiado". El empleado ve
+solo lo que registró él: sin "Me deben" y sin las barras de la tienda. Del paso 6 quedan `/fiados`, inicio de sesión y
+registro.
