@@ -11,6 +11,8 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "lint": "eslint .",
+    "demo:reiniciar": "node scripts/demo.mjs reiniciar",
+    "demo:borrar": "node scripts/demo.mjs borrar",
     "postinstall": "prisma generate"
   },
   "dependencies": {

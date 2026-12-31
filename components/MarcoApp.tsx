@@ -36,7 +36,7 @@ export default function MarcoApp({ children }: { children: React.ReactNode }) {
   if (SIN_NAVEGACION.includes(path)) return <>{children}</>;
   const ancha = path === "/ventas" || path === "/productos";
   return (
-    <div className="flex min-h-dvh flex-col lg:pl-28">
+    <div className="flex min-h-pantalla flex-col lg:pl-28">
       {/* Las pantallas viejas conservan su columna hasta el paso 6. */}
       <div className={`mx-auto w-full flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 ${ancha ? "max-w-md md:max-w-4xl" : "max-w-md"}`}>{children}</div>
       <nav

@@ -58,6 +58,14 @@ body {
   }
 }
 
+/* Alto de la pantalla menos la etiqueta "Datos de ejemplo" (solo en la tienda de demostración; si no, 0). */
+@utility h-pantalla {
+  height: calc(100dvh - var(--alto-etiqueta, 0px));
+}
+@utility min-h-pantalla {
+  min-height: calc(100dvh - var(--alto-etiqueta, 0px));
+}
+
 /* Celular acostado: poco alto. */
 @custom-variant bajo (@media (max-height: 500px));
 

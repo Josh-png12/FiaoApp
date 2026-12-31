@@ -20,7 +20,7 @@ export default function Transferencia({ valor, onElegir, onVolver }: Props) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
   return (
-    <div className="h-dvh overflow-y-auto bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
+    <div className="h-pantalla overflow-y-auto bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
       <main className="mx-auto flex max-w-md flex-col gap-4 px-[18px] pt-[max(0.875rem,env(safe-area-inset-top))] pb-6 bajo:gap-2">
         <BotonCartulina color="blanco" corte="chico" contorno onClick={onVolver} className="self-end px-5 text-xl">
           Volver

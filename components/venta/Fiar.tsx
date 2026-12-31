@@ -95,7 +95,7 @@ export default function Fiar({ valor, claveCliente, onVolver, onFiar }: Props) {
   if (escribiendo !== null) {
     const demasiado = !total.gt(escribiendo);
     return (
-      <div className="flex h-dvh flex-col overflow-y-auto bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
+      <div className="flex h-pantalla flex-col overflow-y-auto bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 p-3.5 bajo:gap-1.5 bajo:p-2 ancho:flex-row ancho:max-w-2xl">
           <div className="min-h-[300px] flex-1 bajo:min-h-0">
             <Calculadora
@@ -132,7 +132,7 @@ export default function Fiar({ valor, claveCliente, onVolver, onFiar }: Props) {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-papel font-tienda text-lg font-bold [word-spacing:.12em]">
+    <div className="flex h-pantalla flex-col overflow-hidden bg-papel font-tienda text-lg font-bold [word-spacing:.12em]">
       <Cuaderno>
         <div className="flex min-h-[74px] items-center justify-between gap-2">
           <h1 ref={titulo} tabIndex={-1} className="font-letrero text-[31px] leading-none font-normal outline-none">
@@ -309,7 +309,7 @@ function ClienteNuevo({
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-papel font-tienda text-lg font-bold [word-spacing:.12em]">
+    <div className="flex h-pantalla flex-col bg-papel font-tienda text-lg font-bold [word-spacing:.12em]">
       <Cuaderno>
         <div className="flex min-h-[74px] items-center justify-between gap-2">
           <h1 className="font-letrero text-[31px] leading-none font-normal">Cliente nuevo</h1>

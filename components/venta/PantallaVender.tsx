@@ -301,7 +301,7 @@ export default function PantallaVender({ tienda, storeId, userId, productos: del
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em] ancho:flex-row">
+    <div className="flex h-pantalla flex-col overflow-hidden bg-pared font-tienda text-lg font-bold text-texto [word-spacing:.12em] ancho:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex shrink-0 items-center gap-1.5 pt-[max(0.5rem,env(safe-area-inset-top))] pr-3 pb-1 pl-1">
         <Link href="/hoy" aria-label="Volver" className="flex size-12 shrink-0 items-center justify-center">

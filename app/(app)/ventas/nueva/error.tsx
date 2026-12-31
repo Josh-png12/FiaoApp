@@ -4,7 +4,7 @@ import Link from "next/link";
 
 export default function ErrorAlVender({ reset }: { error: Error; reset: () => void }) {
   return (
-    <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-pared px-6 text-center text-texto">
+    <main className="flex h-pantalla flex-col items-center justify-center gap-4 bg-pared px-6 text-center text-texto">
       <p role="alert" className="text-xl font-bold">
         No pudimos abrir la venta
       </p>

@@ -1,6 +1,6 @@
 export default function Cargando() {
   return (
-    <main className="flex h-dvh flex-col bg-pared px-4 pt-4" aria-busy="true">
+    <main className="flex h-pantalla flex-col bg-pared px-4 pt-4" aria-busy="true">
       <p role="status" className="sr-only">
         Cargando tus productos
       </p>

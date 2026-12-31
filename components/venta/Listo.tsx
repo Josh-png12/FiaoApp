@@ -58,7 +58,7 @@ export default function Listo({ venta, onOtra, puedeAnular }: { venta: VentaHech
   const c = cambio(new Decimal(total), new Decimal(recibido));
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-cobrado font-tienda text-lg font-bold text-white [word-spacing:.12em]">
+    <div className="flex h-pantalla flex-col overflow-hidden bg-cobrado font-tienda text-lg font-bold text-white [word-spacing:.12em]">
       <main
         className={`mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-4 overflow-y-auto px-[18px] pt-[max(1.25rem,env(safe-area-inset-top))] pb-5 bajo:gap-2 bajo:pt-2 bajo:pb-2 ${
           escribiendo === null ? "ancho:grid ancho:max-w-3xl ancho:grid-cols-2 ancho:content-start ancho:gap-x-8" : ""

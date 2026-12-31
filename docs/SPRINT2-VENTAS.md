@@ -880,3 +880,16 @@ Letrero con el nombre de la tienda, **Vender** como botón principal, Vendí, Me
 debe"), barras de los últimos 7 días que abren ese día en el Resumen, las 3 últimas ventas y "Anotar fiado". El empleado ve
 solo lo que registró él: sin "Me deben" y sin las barras de la tienda. Del paso 6 quedan `/fiados`, inicio de sesión y
 registro.
+
+## 6. Tienda de demostración
+
+`npm run demo:reiniciar` crea o rehace "Donde Rosa" con 90 días de datos **inventados** hasta la hora en que se corre;
+`npm run demo:borrar` la quita. Con `-- --pruebas` actúan sobre la base de pruebas.
+
+- Tienda, código y celular reservados en `lib/demo/constantes.ts`. Si alguno pertenece a otra tienda, se aborta. Solo corre
+  contra la base de desarrollo o la de pruebas, nunca en producción. Es el único código que borra filas, y todo borrado lleva
+  el `storeId` de la demostración, en una sola transacción.
+- Los PIN se sortean en cada corrida y quedan solo en `..\reportes\ACCESO-DEMO.txt`. Rehacerla cierra las sesiones abiertas.
+- La franja "Datos de ejemplo" la pone `app/(app)/layout.tsx` en el servidor, solo para esa tienda.
+- Los clientes no tienen celular: ningún botón de WhatsApp puede escribirle a un desconocido.
+- Antes de mostrarla a un cliente, rehacerla ese día. De madrugada "Hoy" tiene muy pocas ventas, todas de madrugada.

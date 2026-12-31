@@ -29,7 +29,7 @@ export default function QuedoFiado({ venta, onOtra, puedeAnular }: { venta: Vent
   const pagoTransferencia = money(sale.transfer);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-papel font-tienda text-lg font-bold [word-spacing:.12em]">
+    <div className="flex h-pantalla flex-col overflow-hidden bg-papel font-tienda text-lg font-bold [word-spacing:.12em]">
       <Cuaderno>
         <div className="pt-5 text-cuaderno">
           <h1 ref={titulo} tabIndex={-1} className="mb-2 origin-bottom-left -rotate-3 font-letrero text-[clamp(40px,13vw,52px)] leading-none font-normal text-deuda outline-none">
