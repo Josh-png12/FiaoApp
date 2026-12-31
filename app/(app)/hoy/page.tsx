@@ -14,7 +14,7 @@ export default async function HoyPage() {
 
   const vendidoHoy = money(resumen.vendido);
   const fiadoDeHoy = money(resumen.fiado);
-  const cobradoHoy = money(resumen.abonado);
+  const entroHoy = money(resumen.entro);
   // Saldo derivado de movimientos — nunca un campo cacheado (regla de dominio)
   // Sin permiso no hay dato y no se dibuja la tarjeta
   const meDeben = resumen.meDeben === undefined ? null : money(resumen.meDeben);
@@ -48,9 +48,9 @@ export default async function HoyPage() {
           <p className="text-2xl font-black">{formatCOP(fiadoDeHoy)}</p>
         </div>
         <div className="col-span-2 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-          <p className="text-sm font-bold text-stone-500">Me abonaron hoy</p>
+          <p className="text-sm font-bold text-stone-500">Me entró hoy</p>
           <p className="text-2xl font-black text-brand">
-            {formatCOP(cobradoHoy)}
+            {formatCOP(entroHoy)}
           </p>
         </div>
       </section>

@@ -57,10 +57,10 @@ const pedir = async (userId: string, path = "/api/clientes") => {
 describe("/hoy", () => {
   it("el dueño ve toda su tienda, y nada de la otra", async () => {
     expect(await resumenDeHoy(A.storeId, { userId: A.userId, role: "OWNER" })).toEqual(
-      { vendido: "3000.00", fiado: "13000.00", abonado: "1500.00", meDeben: "11500.00" }
+      { vendido: "16000.00", entro: "4500.00", fiado: "13000.00", meDeben: "11500.00" }
     );
     expect(await resumenDeHoy(B.storeId, { userId: B.userId, role: "OWNER" })).toEqual(
-      { vendido: "1000.00", fiado: "70900.00", abonado: "7100.00", meDeben: "63800.00" }
+      { vendido: "71900.00", entro: "8100.00", fiado: "70900.00", meDeben: "63800.00" }
     );
   });
 
@@ -68,9 +68,9 @@ describe("/hoy", () => {
     queries.length = 0;
     const a = await resumenDeHoy(A.storeId, { userId: empleado.A, role: "EMPLOYEE" });
     expect(queries.filter((q) => q !== "SELECT 1")).toHaveLength(1); // solo las sumas del día: la cartera no se consulta
-    expect(a).toStrictEqual({ vendido: "2000.00", fiado: "3000.00", abonado: "500.00" });
+    expect(a).toStrictEqual({ vendido: "5000.00", entro: "2500.00", fiado: "3000.00" });
     expect(await resumenDeHoy(B.storeId, { userId: empleado.B, role: "EMPLOYEE" })).toStrictEqual(
-      { vendido: "0.00", fiado: "900.00", abonado: "100.00" }
+      { vendido: "900.00", entro: "100.00", fiado: "900.00" }
     );
   });
 });

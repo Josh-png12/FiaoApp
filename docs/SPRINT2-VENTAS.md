@@ -837,3 +837,29 @@ La misma regla que en las ventas (`lib/envio.ts`, que usa `desenlace`):
   de conexión y sin empezar otro pasados 12 s. Las escrituras no se reintentan en el servidor.
 - La API responde **503** `{ error, code: "DB_UNAVAILABLE" }`; las pantallas lo tratan como "sin respuesta". La sesión no
   se cierra. `app/error.tsx` y `app/global-error.tsx`: "Estamos abriendo la tienda".
+
+## 5. Cómo va la tienda (Ventas → Resumen y "Hoy")
+
+Esta sección manda sobre lo que arriba diga distinto de "Hoy" y de las cifras (§2b, §2m y el paso 6).
+
+### Definiciones (`lib/negocio.ts`)
+
+| En pantalla | Es |
+|---|---|
+| Vendí | Σ `Sale.total`, lo fiado incluido |
+| Me entró | efectivo + transferencia de las ventas + abonos |
+| Fié | la parte fiada (`criterioFiado`) |
+| Me deben | la cartera de **hoy**, también al mirar un período pasado |
+
+Lo anulado no cuenta. Un abono no es una venta. El día, la hora y la semana (desde el lunes) son de Bogotá. `/hoy` usa las
+mismas, así que "Vendí hoy" ahora incluye lo fiado y "Me entró" reemplaza a "Me abonaron".
+
+### Comparar lo mismo con lo mismo (`lib/periodos.ts`)
+
+- Semana y mes en curso: contra el anterior **hasta el mismo día y hora** (si el mes anterior es más corto, hasta que
+  termine). Un período terminado, contra el anterior completo.
+- Día: contra el **mismo día de la semana pasada** (hasta la misma hora si es hoy).
+- Sin ventas en la ventana anterior, o sin historia anterior a ella (la ventana estaría incompleta), no se compara.
+- Mejor día y mejor hora: si dos empatan, no se nombra ninguno.
+
+`GET /api/negocio?periodo=dia|semana|mes&atras=N`, permiso `stats.read` (solo dueño). 2 consultas en paralelo.

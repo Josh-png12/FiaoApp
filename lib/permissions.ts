@@ -34,6 +34,7 @@ export const PERMISSIONS = {
   "product.write": OWNER_ONLY, // crear/editar productos y precios
   "stock.write": OWNER_ONLY, // entradas de inventario y proveedores
   "stock.void": OWNER_ONLY, // anular una entrada de inventario
+  "stats.read": OWNER_ONLY, // cómo va la tienda: ventas por día, semana y mes (Ventas → Resumen)
   "stats.profit.read": OWNER_ONLY,
   "debt.summary.read": OWNER_ONLY, // total de deudas y número de deudores (el saldo de cada cliente lo ven todos)
   "cash.close": OWNER_ONLY,
