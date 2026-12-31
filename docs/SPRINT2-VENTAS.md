@@ -863,3 +863,13 @@ mismas, así que "Vendí hoy" ahora incluye lo fiado y "Me entró" reemplaza a "
 - Mejor día y mejor hora: si dos empatan, no se nombra ninguno.
 
 `GET /api/negocio?periodo=dia|semana|mes&atras=N`, permiso `stats.read` (solo dueño). 2 consultas en paralelo.
+
+### La pantalla (`/ventas`)
+
+- Dueño: pestañas **Resumen** (la primera) e **Historial**. Empleado: solo su Historial, sin pestañas. La barra de abajo no
+  cambia.
+- Resumen: Hoy, Semana (la que abre) y Mes, con flechas hacia atrás; una frase (`lib/frase.ts`), las cuatro cifras,
+  "Todavía no resta tus gastos", barras por día (por hora en Hoy), "¿Cómo te pagan?" (las tres partes de lo vendido) y
+  "Lo que más vendes" en repisas. No muestra ganancia.
+- Tocar una barra dice cuánto fue y ofrece "Ver las ventas de ese día" (`/ventas?ver=historial&dia=YYYY-MM-DD`). Cada
+  gráfica tiene su tabla para lector de pantalla.

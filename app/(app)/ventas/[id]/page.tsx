@@ -23,7 +23,7 @@ export default async function VentaPage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="mx-auto max-w-md px-4 pt-4 pb-6">
-      <Link href="/ventas" className="mb-2 inline-flex min-h-12 items-center font-tienda text-lg font-bold underline underline-offset-4">
+      <Link href="/ventas?ver=historial" className="mb-2 inline-flex min-h-12 items-center font-tienda text-lg font-bold underline underline-offset-4">
         ← Ventas
       </Link>
       {venta ? (

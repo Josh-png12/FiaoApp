@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cuandoFue, diaDe, lineaDe, medioValido, mediosDe, periodoValido, rangoDe, resumenDe, rutaVentas } from "./historial";
+import { cuandoFue, diaDe, diaValido, lineaDe, medioValido, mediosDe, periodoValido, rangoDe, resumenDe, rutaVentas } from "./historial";
 
 // 26 dic 2026, 11:30 p. m. en Bogotá = 27 dic 04:30 UTC.
 const AHORA = new Date("2026-12-27T04:30:00Z");
@@ -42,5 +42,14 @@ describe("cómo se muestra una venta", () => {
   it("escribe las líneas por unidad y por peso", () => {
     expect(lineaDe({ name: "Huevo", unit: "UNIDAD", quantity: "2", unitPrice: "700" })).toBe("2 × Huevo a $700");
     expect(lineaDe({ name: "Queso", unit: "LIBRA", quantity: "0.5", unitPrice: "7000" })).toContain("de Queso a $7.000 la libra");
+  });
+});
+
+describe("un día en particular", () => {
+  it("solo acepta una fecha que exista", () => {
+    expect([diaValido("2026-12-31"), diaValido("2026-02-30"), diaValido("ayer"), diaValido(undefined)]).toEqual(["2026-12-31", null, null, null]);
+  });
+  it("pide las ventas de ese día, sin importar el período elegido", () => {
+    expect(rutaVentas("todo", "", null, new Date(), "2026-12-24")).toBe("/api/ventas?desde=2026-12-24&hasta=2026-12-24");
   });
 });

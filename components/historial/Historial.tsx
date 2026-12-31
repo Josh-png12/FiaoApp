@@ -16,6 +16,7 @@ import {
   type FiltroMedio,
   type Periodo,
 } from "@/lib/historial";
+import { diaLargo } from "@/lib/frase";
 import { formatCOP } from "@/lib/money";
 import type { SaleSummaryDTO } from "@/lib/ventas";
 import CargarVenta from "./CargarVenta";
@@ -29,11 +30,16 @@ const chip = (activo: boolean) =>
 interface Props {
   periodoInicial: Periodo;
   medioInicial: FiltroMedio;
+  /** Un solo día (se llega desde las barras del Resumen). */
+  diaInicial?: string | null;
   puedeAnular: boolean;
+  /** Las pestañas Resumen / Historial del dueño. */
+  pestanas?: React.ReactNode;
 }
 
-export default function Historial({ periodoInicial, medioInicial, puedeAnular }: Props) {
+export default function Historial({ periodoInicial, medioInicial, diaInicial = null, puedeAnular, pestanas }: Props) {
   const [periodo, setPeriodo] = useState(periodoInicial);
+  const [dia, setDia] = useState(diaInicial);
   const [medio, setMedio] = useState(medioInicial);
   const [ventas, setVentas] = useState<SaleSummaryDTO[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -48,7 +54,7 @@ export default function Historial({ periodoInicial, medioInicial, puedeAnular }:
       setError("");
       if (despuesDe) setCargandoMas(true);
       else setVentas(null);
-      const r = await apiSend<Pagina>(rutaVentas(periodo, medio, despuesDe), "GET", undefined, ESPERA_MS);
+      const r = await apiSend<Pagina>(rutaVentas(periodo, medio, despuesDe, new Date(), dia), "GET", undefined, ESPERA_MS);
       if (mio !== turno.current) return;
       setCargandoMas(false);
       if (!r.ok) {
@@ -58,7 +64,7 @@ export default function Historial({ periodoInicial, medioInicial, puedeAnular }:
       setVentas((antes) => (despuesDe ? [...(antes ?? []), ...r.data.sales] : r.data.sales));
       setCursor(r.data.nextCursor);
     },
-    [periodo, medio]
+    [periodo, medio, dia]
   );
 
   useEffect(() => {
@@ -68,9 +74,9 @@ export default function Historial({ periodoInicial, medioInicial, puedeAnular }:
 
   // El filtro queda en la dirección para volver a él desde el detalle.
   useEffect(() => {
-    const q = new URLSearchParams({ ...(periodo !== "hoy" ? { p: periodo } : {}), ...(medio ? { medio } : {}) });
-    window.history.replaceState(null, "", q.size ? `/ventas?${q}` : "/ventas");
-  }, [periodo, medio]);
+    const q = new URLSearchParams({ ver: "historial", ...(dia ? { dia } : periodo !== "hoy" ? { p: periodo } : {}), ...(medio ? { medio } : {}) });
+    window.history.replaceState(null, "", `/ventas?${q}`);
+  }, [periodo, medio, dia]);
 
   /** En pantalla ancha el detalle se abre al lado; en el celular, en su propia página. */
   const abrir = (e: React.MouseEvent, id: string) => {
@@ -79,14 +85,24 @@ export default function Historial({ periodoInicial, medioInicial, puedeAnular }:
     setElegida(id);
   };
 
-  const vacio = PERIODOS.find((p) => p.id === periodo)!.vacio;
+  const vacio = dia ? "Ese día no anotaste ventas" : PERIODOS.find((p) => p.id === periodo)!.vacio;
 
   return (
     <main className="px-4 pt-5 pb-4 font-tienda text-lg font-bold text-texto [word-spacing:.12em]">
       <h1 className="mb-3 font-letrero text-4xl font-normal">Ventas</h1>
+      {pestanas}
       <div role="group" aria-label="Cuándo" className="grid grid-cols-4 gap-2">
         {PERIODOS.map((p) => (
-          <button key={p.id} type="button" aria-pressed={periodo === p.id} onClick={() => setPeriodo(p.id)} className={`${chip(periodo === p.id)} px-1`}>
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={!dia && periodo === p.id}
+            onClick={() => {
+              setDia(null);
+              setPeriodo(p.id);
+            }}
+            className={`${chip(!dia && periodo === p.id)} px-1`}
+          >
             {p.nombre}
           </button>
         ))}
@@ -98,6 +114,8 @@ export default function Historial({ periodoInicial, medioInicial, puedeAnular }:
           </button>
         ))}
       </div>
+
+      {dia && <h2 className="mt-4 font-letrero text-2xl font-normal first-letter:uppercase">Ventas del {diaLargo(dia)}</h2>}
 
       <div className="mt-4 md:grid md:grid-cols-2 md:items-start md:gap-6">
         <div>
@@ -128,11 +146,11 @@ export default function Historial({ periodoInicial, medioInicial, puedeAnular }:
           {ventas && ventas.length > 0 && (
             <ul>
               {ventas.map((v, n) => {
-                const dia = diaDe(v.at);
+                const cuando = diaDe(v.at);
                 return (
                   <li key={v.id}>
-                    {(n === 0 || diaDe(ventas[n - 1].at) !== dia) && periodo !== "hoy" && periodo !== "ayer" && (
-                      <h2 className="mt-3 font-letrero text-2xl font-normal">{dia}</h2>
+                    {!dia && (n === 0 || diaDe(ventas[n - 1].at) !== cuando) && periodo !== "hoy" && periodo !== "ayer" && (
+                      <h2 className="mt-3 font-letrero text-2xl font-normal">{cuando}</h2>
                     )}
                     <Link
                       href={`/ventas/${v.id}`}

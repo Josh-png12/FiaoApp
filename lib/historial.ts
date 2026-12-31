@@ -24,6 +24,13 @@ export type FiltroMedio = (typeof MEDIOS)[number]["id"];
 export const periodoValido = (v: unknown): Periodo => PERIODOS.find((p) => p.id === v)?.id ?? "hoy";
 export const medioValido = (v: unknown): FiltroMedio => MEDIOS.find((m) => m.id === v)?.id ?? "";
 
+/** "YYYY-MM-DD" que exista (llega en la dirección desde las barras del Resumen); si no, nada. */
+export function diaValido(v: unknown): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
+}
+
 const DIA = 24 * 3600_000;
 // Bogotá no cambia de hora: restar días de 24 h cae siempre en el día anterior.
 const hace = (ahora: Date, dias: number) => bogotaDateKey(new Date(ahora.getTime() - dias * DIA));
@@ -35,8 +42,10 @@ export function rangoDe(periodo: Periodo, ahora = new Date()): { desde?: string;
   return { desde: hace(ahora, periodo === "semana" ? 6 : 0), hasta: hace(ahora, 0) };
 }
 
-export function rutaVentas(periodo: Periodo, medio: FiltroMedio, cursor?: string | null, ahora = new Date()): string {
-  const q = new URLSearchParams({ ...rangoDe(periodo, ahora), ...(medio ? { medio } : {}), ...(cursor ? { cursor } : {}) });
+/** Con `dia` se piden las ventas de ese día y el período no cuenta. */
+export function rutaVentas(periodo: Periodo, medio: FiltroMedio, cursor?: string | null, ahora = new Date(), dia?: string | null): string {
+  const rango = dia ? { desde: dia, hasta: dia } : rangoDe(periodo, ahora);
+  const q = new URLSearchParams({ ...rango, ...(medio ? { medio } : {}), ...(cursor ? { cursor } : {}) });
   return `/api/ventas${q.size ? `?${q}` : ""}`;
 }
 

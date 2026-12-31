@@ -1,5 +1,4 @@
 // Ventas → Resumen contra la base: hora de Bogotá, lunes, cambio de mes y año, anuladas, abonos, dos tiendas y permiso.
-import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GET } from "@/app/api/negocio/route";
 import { resumenDeHoy, ultimosSieteDias } from "@/lib/hoy";
